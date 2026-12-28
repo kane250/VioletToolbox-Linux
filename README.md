@@ -41,16 +41,17 @@
 | 应用管理 | pm list / uninstall / clear |
 | Payload | PayloadProcessing manifest 解析 + 分区列表 |
 | 备份助手 | adb pull 目录备份 |
+| EDL刷写 | SharpEDL 跨平台 9008：连接/GPT/读/写/擦分区（替代 Windows QSaharaServer/fh_loader） |
+| 欧加线刷 | 简化版：OTA 下载 + payload 解包 + fastboot 刷写 |
+| ROM专区 | 简化版：aria2c ROM 下载 |
 
-其余页面（欧加线刷 / EDL / ROM 专区）为占位页，标注待实现原因。
+欧加线刷与 ROM 专区为简化实现（原 oujiaflash.cs 1.1 万行 / RomDownload.cs 4573 行 WPF 状态机未完整移植，用已移植组件组合核心流程）。
 
 ## 未移植 / 待完善
 
-- **EDL 9008 刷写**：原项目依赖 Windows 的 `QSaharaServer.exe` / `fh_loader.exe`，需 Linux 版 qdl / bkerler edl 重新实现通信层
-- **欧加线刷**：`oujiaflash.cs`（1.1 万行）与 WPF 深度耦合，逻辑待抽离
-- **投屏**：scrcpy 二次开发封装 UI 待接
-- **断点续传**：aria2c 封装待接
-- **RomDownload / 备份助手**：逻辑层与 UI 耦合，待抽离
+- **EDL 高级特性**：OPLUS spoof / VIP 写 / 小米 MiAuth 认证等高级流程未移植（基础 9008 读写擦已用 SharpEDL 跨平台实现）
+- **欧加线刷完整状态机**：`oujiaflash.cs`（1.1 万行 WPF 耦合）未完整移植，已用组件组合做简化版（下载+解包+刷写）
+- **RomDownload 完整逻辑**：`RomDownload.cs`（4573 行 WPF 耦合）未完整移植，已做简化版 ROM 下载
 
 ## 环境依赖
 
