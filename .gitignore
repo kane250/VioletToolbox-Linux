@@ -1,0 +1,18 @@
+# .NET build artifacts
+[Bb]in/
+[Oo]bj/
+
+# Publish output (regenerable via dotnet publish)
+publish/
+
+# IDE / OS
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+[REMOVED_DS_STORE]
+Thumbs.db
+
+# Local runtime config
+*.log

@@ -1,0 +1,46 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
+        x:Class="VioletToolBox.Linux.MainWindow"
+        Title="紫罗兰工具箱 · Linux 移植版"
+        Width="1100" Height="720"
+        MinWidth="860" MinHeight="560"
+        WindowStartupLocation="CenterScreen">
+
+  <Grid RowDefinitions="Auto,*,Auto">
+
+    <!-- 顶部标题栏 -->
+    <Border Grid.Row="0" Height="44" Classes="titlebar">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <TextBlock Grid.Column="0" Text="紫罗兰工具箱" VerticalAlignment="Center" Margin="14,0" FontSize="15" FontWeight="SemiBold"/>
+        <TextBlock Grid.Column="1" x:Name="StatusText" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,14,0" Text="就绪" Foreground="#888"/>
+      </Grid>
+    </Border>
+
+    <!-- 主体：侧栏 + 内容 -->
+    <Grid Grid.Row="1" ColumnDefinitions="180,*">
+      <ListBox Grid.Column="0" x:Name="NavList" Classes="sidebar">
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <TextBlock Text="{Binding}" Padding="14,10" FontSize="13"/>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <ScrollViewer Grid.Column="1" Padding="16,12">
+        <ContentControl x:Name="PageHost">
+          <TextBlock Text="选择左侧功能" Foreground="#888"/>
+        </ContentControl>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- 底部日志 -->
+    <Expander Grid.Row="2" Header="日志" IsExpanded="False" Margin="8,0,8,4">
+      <TextBox x:Name="LogBox" IsReadOnly="True" FontFamily="monospace" FontSize="12"
+               MinHeight="120" MaxHeight="220" TextWrapping="NoWrap"/>
+    </Expander>
+
+  </Grid>
+</Window>
