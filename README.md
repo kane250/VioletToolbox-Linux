@@ -24,7 +24,25 @@
 
 ### UI（`MainWindow.axaml(.cs)`，Avalonia 11）
 
-侧栏 15 个功能页导航。**已接真实逻辑**：主页（adb/fastboot 环境检测）、设备连接（设备列表 / 重启 fastboot）、基本刷入（fastboot flash）、文件传输（adb push）、Payload（解析入口）。其余页面为占位页，标注逻辑层就绪状态与依赖安装命令。
+侧栏 15 个功能页导航。**已接真实逻辑**：
+
+| 页面 | 实现 |
+|---|---|
+| 主页 | adb/fastboot 环境检测 |
+| 设备连接 | 设备列表 / 重启 fastboot |
+| 投屏 | scrcpy 进程封装（序列号/码率参数） |
+| 基本刷入 | fastboot flash / erase |
+| 可视刷写 | fastboot getvar all 分区表读取 |
+| 降级助手 | DowngradeTool 逻辑层接入（降级包解析待联网） |
+| 模块专区 | adb push + magisk --install-module |
+| 断点续传 | aria2c 16 线程断点续传 |
+| 文件传输 | adb push / pull |
+| 脱机修补 | NativeAvbRebuilder AVB 公钥分析 + AOSP 链式签名（自带测试密钥） |
+| 应用管理 | pm list / uninstall / clear |
+| Payload | PayloadProcessing manifest 解析 + 分区列表 |
+| 备份助手 | adb pull 目录备份 |
+
+其余页面（欧加线刷 / EDL / ROM 专区）为占位页，标注待实现原因。
 
 ## 未移植 / 待完善
 

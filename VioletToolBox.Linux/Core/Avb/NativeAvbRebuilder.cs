@@ -9,7 +9,7 @@ using System.Text;
 
 namespace VioletToolBox.Linux.Avb
 {
-    internal sealed class NativeAvbRebuilder
+    public sealed class NativeAvbRebuilder
     {
         private const int BlockSize = 4096;
         private const int MaxVbmetaSize = 64 * 1024;
