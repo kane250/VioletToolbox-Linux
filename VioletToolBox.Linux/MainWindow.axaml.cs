@@ -22,6 +22,7 @@ public partial class MainWindow : Window
         "主页", "设备连接", "投屏", "基本刷入", "可视刷写",
         "欧加线刷", "EDL刷写", "降级助手", "模块专区", "断点续传",
         "文件传输", "脱机修补", "应用管理", "Payload", "备份助手", "ROM专区",
+        "文件管理",
     };
 
 
@@ -113,6 +114,7 @@ public partial class MainWindow : Window
             13 => new PayloadPage(this),
             14 => new BackupPage(this),
             15 => new RomPage(this),
+            16 => new FileManagerPage(this),
             _ => new TextBlock { Text = "未知页面" },
         });
     }
@@ -1125,6 +1127,106 @@ public partial class MainWindow : Window
                 owner.Log(p.ExitCode == 0 ? "下载完成" : $"下载失败: {err}");
             }
             catch (Exception ex) { owner.Log($"启动失败: {ex.Message}（确认已安装 aria2）"); }
+        }
+    }
+
+    // ───────────────────────── 文件管理（adb 浏览/推送/拉取）─────────────────────────
+    private sealed class FileManagerPage : StackPanel
+    {
+        private readonly MainWindow _owner;
+        private readonly TextBox _path = new() { Watermark = "设备端目录，如 /sdcard" };
+        private readonly ListBox _entries = new() { MinHeight = 160 };
+        private string _current = "/sdcard";
+
+        public FileManagerPage(MainWindow owner)
+        {
+            _owner = owner;
+            Spacing = 8;
+            Children.Add(new TextBlock { Text = "文件管理（adb 浏览 / 推送 / 拉取）", FontSize = 16, FontWeight = FontWeight.SemiBold });
+
+            var navRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            var upBtn = new Button { Content = "↑ 上级目录" };
+            upBtn.Click += (_, _) => Navigate(Path.GetDirectoryName(_current) ?? "/");
+            navRow.Children.Add(upBtn);
+            var goBtn = new Button { Content = "前往" };
+            goBtn.Click += (_, _) => Navigate(_path.Text?.Trim() ?? "");
+            navRow.Children.Add(goBtn);
+            _path.Text = _current;
+            navRow.Children.Add(_path);
+            Children.Add(navRow);
+
+            var browse = new Button { Content = "浏览当前目录" };
+            browse.Click += (_, _) => Navigate(_current);
+            Children.Add(browse);
+
+            _entries.ItemTemplate = new FuncDataTemplate<string>((d, _) => new TextBlock { Text = d, FontFamily = new FontFamily("monospace"), FontSize = 12 });
+            _entries.SelectionChanged += (_, _) =>
+            {
+                if (_entries.SelectedItem is string s)
+                {
+                    // 点击目录项（形如 [d] name）进入子目录
+                    if (s.StartsWith("[d] ")) Navigate(_current + "/" + s.Substring(4));
+                }
+            };
+            Children.Add(new TextBlock { Text = "目录内容（点击 [d] 开头的项进入子目录）：" });
+            Children.Add(_entries);
+
+            var pushFile = new TextBox { Watermark = "本地文件路径" };
+            var push = new Button { Content = "推送文件到此目录" };
+            push.Click += async (_, _) =>
+            {
+                var f = pushFile.Text?.Trim() ?? "";
+                if (f.Length == 0) { _owner.Log("请填写本地文件路径"); return; }
+                if (!File.Exists(f)) { _owner.Log($"本地文件不存在: {f}"); return; }
+                var target = _current.EndsWith("/") ? _current + Path.GetFileName(f) : _current + "/" + Path.GetFileName(f);
+                _owner.Log($"adb push {f} {target} ...");
+                (bool ok, string o, string e) = await DeviceService.PushAsync(f, target);
+                _owner.Log(ok ? $"推送成功:\n{o}" : $"推送失败:\n{o}\n{e}");
+            };
+            Children.Add(push);
+            Children.Add(pushFile);
+
+            var pull = new Button { Content = "拉取选中文件到本地" };
+            pull.Click += async (_, _) =>
+            {
+                if (_entries.SelectedItem is not string sel) { _owner.Log("请先在列表选择文件"); return; }
+                if (sel.StartsWith("[d] ")) { _owner.Log("这是目录，请选择文件"); return; }
+                var remote = _current.EndsWith("/") ? _current + sel : _current + "/" + sel;
+                var local = $"/tmp/{Path.GetFileName(sel)}";
+                _owner.Log($"adb pull {remote} {local} ...");
+                (bool ok, string o, string e) = await DeviceService.PullAsync(remote, local);
+                _owner.Log(ok ? $"拉取成功: {local}\n{o}" : $"拉取失败:\n{o}\n{e}");
+            };
+            Children.Add(pull);
+        }
+
+        private async void Navigate(string dir)
+        {
+            if (string.IsNullOrWhiteSpace(dir)) return;
+            _owner.Log($"adb shell ls -la {dir} ...");
+            var (ok, o, e) = await DeviceService.ShellAsync($"ls -la {dir}");
+            if (!ok) { _owner.Log($"读取失败:\n{e}"); return; }
+            var lines = o.Split('\n').Where(l => !string.IsNullOrWhiteSpace(l)).ToList();
+            // ls -la 输出：每行权限字段第1字符 d=目录
+            var items = new List<string>();
+            foreach (var line in lines)
+            {
+                var t = line.Trim();
+                if (t.Length == 0 || t.StartsWith("total")) continue;
+                var parts = t.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length < 8) continue;
+                var name = string.Join(" ", parts.Skip(7));
+                if (name == "." || name == "..") continue;
+                var isDir = parts[0].StartsWith("d");
+                items.Add((isDir ? "[d] " : "[f] ") + name);
+            }
+            _current = dir;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                _path.Text = _current;
+                _entries.ItemsSource = items;
+                _owner.Log($"已打开 {_current}，{items.Count} 项");
+            });
         }
     }
 

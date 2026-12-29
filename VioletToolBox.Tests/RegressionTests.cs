@@ -601,3 +601,68 @@ public class ScreenControlTests
         finally { foreach (var p in procs) { try { p.Kill(true); } catch { } } }
     }
 }
+
+/// <summary>
+/// 文件管理页回归测试（v2.3）。
+/// adb 浏览目录 / 进入子目录 / 推送 / 拉取。
+/// </summary>
+public class FileManagerTests
+{
+    [Fact]
+    public void FileManagerPage_Exists_In_Pages_List()
+    {
+        var c = SourcePathHelper.GetSourcePath() is null ? "" : System.IO.File.ReadAllText(SourcePathHelper.GetSourcePath()!);
+        Assert.Contains("\"文件管理\"", c);
+    }
+
+    [Fact]
+    public void FileManagerPage_Has_Browse_Navigate_Push_Pull()
+    {
+        var c = System.IO.File.ReadAllText(SourcePathHelper.GetSourcePath()!);
+        Assert.Contains("ls -la", c);
+        Assert.Contains("[d] ", c);
+        Assert.Contains("PushAsync", c);
+        Assert.Contains("PullAsync", c);
+    }
+
+    [Fact]
+    public async Task FileManager_Lists_Sdcard_Entries()
+    {
+        var (ok, o, e) = await DeviceService.ShellAsync("ls -la /sdcard/");
+        Assert.True(ok, e);
+        var lines = o.Split('\n').Where(l => !string.IsNullOrWhiteSpace(l)).ToList();
+        Assert.NotEmpty(lines);
+        // 解析逻辑与 UI 一致：8 列，d 开头为目录
+        var items = new List<string>();
+        foreach (var line in lines)
+        {
+            var t = line.Trim();
+            if (t.Length == 0 || t.StartsWith("total")) continue;
+            var parts = t.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 8) continue;
+            var name = string.Join(" ", parts.Skip(7));
+            if (name == "." || name == "..") continue;
+            items.Add((parts[0].StartsWith("d") ? "[d] " : "[f] ") + name);
+        }
+        Assert.NotEmpty(items);
+        Assert.Contains(items, i => i.StartsWith("[d] "));
+    }
+
+    [Fact]
+    public async Task FileManager_Push_Pull_Roundtrip()
+    {
+        var tmp = "/tmp/vtb-fm-test";
+        System.IO.Directory.CreateDirectory(tmp);
+        var local = System.IO.Path.Combine(tmp, "fm.txt");
+        System.IO.File.WriteAllText(local, "adb file manager roundtrip");
+        var remote = "/sdcard/vtb-fm-test.txt";
+        var (okP, _, eP) = await DeviceService.PushAsync(local, remote);
+        Assert.True(okP, $"push failed: {eP}");
+        var localOut = System.IO.Path.Combine(tmp, "pulled.txt");
+        var (okL, _, eL) = await DeviceService.PullAsync(remote, localOut);
+        Assert.True(okL, $"pull failed: {eL}");
+        Assert.Equal("adb file manager roundtrip", System.IO.File.ReadAllText(localOut));
+        // 清理设备端测试文件
+        await DeviceService.ShellAsync($"rm {remote}");
+    }
+}
