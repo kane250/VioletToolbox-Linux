@@ -570,6 +570,8 @@ public class ScreenControlTests
         Assert.Contains("键盘控制模式", c);
         Assert.Contains("--mouse={mm}", c);
         Assert.Contains("--keyboard={km}", c);
+        // 默认 uhid（MIUI 下 sdk 被 INJECT_EVENTS 拦截，uhid 走内核虚拟设备）
+        Assert.Contains("uhid（推荐：内核虚拟设备，MIUI 可控）", c);
     }
 
     [Fact]

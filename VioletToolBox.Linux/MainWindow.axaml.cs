@@ -257,7 +257,7 @@ public partial class MainWindow : Window
             Children.Add(new TextBlock { Text = "鼠标控制模式：" });
             var mouseMode = new ComboBox
             {
-                ItemsSource = new[] { "sdk（推荐：左键=触摸，右键=返回）", "uhid（模拟物理鼠标）", "disabled（仅观看，不控制）" },
+                ItemsSource = new[] { "uhid（推荐：内核虚拟设备，MIUI 可控）", "sdk（系统 API，部分 MIUI 会被拦截）", "disabled（仅观看，不控制）" },
                 SelectedIndex = 0,
                 MinWidth = 320,
             };
@@ -265,7 +265,7 @@ public partial class MainWindow : Window
             Children.Add(new TextBlock { Text = "键盘控制模式：" });
             var kbdMode = new ComboBox
             {
-                ItemsSource = new[] { "sdk（推荐：直接输入文字）", "uhid（模拟物理键盘）", "disabled（禁用键盘）" },
+                ItemsSource = new[] { "uhid（推荐：内核虚拟键盘）", "sdk（系统 API，部分 MIUI 会被拦截）", "disabled（禁用键盘）" },
                 SelectedIndex = 0,
                 MinWidth = 320,
             };
@@ -273,7 +273,7 @@ public partial class MainWindow : Window
             Children.Add(new TextBlock
             {
                 TextWrapping = TextWrapping.Wrap,
-                Text = "鼠标操作说明：左键=触摸点击，右键=返回，中键=Home，滚轮=上下滑动，按住左键拖动=滑动。\n投屏窗口自动置顶（--always-on-top），若仍被遮挡请点击窗口标题栏激活。",
+                Text = "鼠标操作说明：左键=触摸点击，右键=返回，中键=Home，滚轮=上下滑动，按住左键拖动=滑动。\n默认 uhid 模式经内核虚拟设备注入（MIUI 兼容）；投屏窗口自动置顶（--always-on-top）。",
                 FontSize = 12,
                 Foreground = new SolidColorBrush(Color.Parse("#888888")),
             });
