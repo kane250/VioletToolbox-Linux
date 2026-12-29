@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../VioletToolBox.Linux/Core/Core.csproj" />
+    <ProjectReference Include="../VioletToolBox.Linux/VioletToolBox.Linux.csproj" />
   </ItemGroup>
 
 </Project>

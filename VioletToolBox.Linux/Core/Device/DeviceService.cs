@@ -41,6 +41,8 @@ public static class DeviceService
         var timedOut = await Task.WhenAny(done, Task.Delay(timeoutMs, ct)) != done;
         if (!timedOut) await done;
         if (timedOut && !p.HasExited) { try { p.Kill(true); } catch { } }
+        // 等待异步输出读取完成
+        await Task.Delay(200);
 
         return (p.ExitCode == 0 && !timedOut, sbOut.ToString(), sbErr.ToString());
     }

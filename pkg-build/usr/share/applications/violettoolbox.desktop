@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=紫罗兰工具箱(Linux移植版)
+Comment=Android 搞机工具箱 - Avalonia 跨平台移植
+Exec=/usr/bin/violettoolbox
+Icon=紫罗兰工具箱
+Terminal=false
+Categories=System;Utility;

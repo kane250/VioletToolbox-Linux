@@ -10,12 +10,8 @@ using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
-using VioletToolBox.Linux.Avb;
+using Avalonia.VisualTree;
 using VioletToolBox.Linux.Device;
-using VioletToolBox.Linux.Edl;
-using VioletToolBox.Linux.Payload.Core;
-using SharpEDL.DataClass;
-using PartitionInfo = SharpEDL.DataClass.PartitionInfo;
 
 namespace VioletToolBox.Linux;
 
@@ -28,22 +24,78 @@ public partial class MainWindow : Window
         "文件传输", "脱机修补", "应用管理", "Payload", "备份助手", "ROM专区",
     };
 
-    /// <summary>移植版自带的 AVB 测试密钥目录（可用页面覆盖）。</summary>
-    public static string AvbRoot { get; } =
-        Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "avbtool"));
 
     public MainWindow()
     {
         InitializeComponent();
         NavList.ItemsSource = Pages;
-        NavList.SelectedIndex = 0;
         NavList.SelectionChanged += (_, _) => ShowPage(NavList.SelectedIndex);
+        NavList.SelectedIndex = 0;
         ShowPage(0);
+
+        // --test-avb: 切到脱机修补页供截图检查
+        if (Environment.GetCommandLineArgs().Any(a => a == "--test-avb"))
+        {
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(1000);
+                await Dispatcher.UIThread.InvokeAsync(() => { NavList.SelectedIndex = 11; });
+                await Task.Delay(30000);
+                Environment.Exit(0);
+            });
+        }
+
+        // --test-scrcpy: 端到端测试——切到投屏页并真实触发「启动投屏」按钮（与用户点击同路径）
+        if (Environment.GetCommandLineArgs().Any(a => a == "--test-scrcpy"))
+        {
+            _ = Task.Run(async () =>
+            {
+                void D(string m) => System.IO.File.AppendAllText("/tmp/violet-test.log", $"[{DateTime.Now:HH:mm:ss.fff}] {m}\n");
+                D("test start");
+                await Task.Delay(1200);
+                await Dispatcher.UIThread.InvokeAsync(() => { NavList.SelectedIndex = 2; ShowPage(2); });
+                D("switched to page 2");
+                await Task.Delay(500);
+                await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    try
+                    {
+                        D($"PageHost children: {PageHost.Children.Count}");
+                        var launchBtn = FindButton(this, "启动投屏");
+                        D(launchBtn != null ? "found button 启动投屏" : "button NOT found");
+                        if (launchBtn != null)
+                        {
+                            launchBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+                            D("click event raised");
+                        }
+                    }
+                    catch (Exception ex) { D($"EXCEPTION: {ex}"); }
+                });
+                await Task.Delay(8000);
+                D("test end, exiting");
+                Environment.Exit(0);
+            });
+        }
+    }
+
+    private static Avalonia.Controls.Button? FindButton(Avalonia.Controls.Control root, string content)
+    {
+        if (root is Avalonia.Controls.Button b && b.Content?.ToString() == content) return b;
+        foreach (var child in root.GetVisualChildren())
+        {
+            if (child is Avalonia.Controls.Control c)
+            {
+                var r = FindButton(c, content);
+                if (r != null) return r;
+            }
+        }
+        return null;
     }
 
     private void ShowPage(int idx)
     {
-        PageHost.Content = idx switch
+        PageHost.Children.Clear();
+        PageHost.Children.Add(idx switch
         {
             0 => new HomePage(this),
             1 => new DevicePage(this),
@@ -62,7 +114,7 @@ public partial class MainWindow : Window
             14 => new BackupPage(this),
             15 => new RomPage(this),
             _ => new TextBlock { Text = "未知页面" },
-        };
+        });
     }
 
     public void Log(string msg)
@@ -94,46 +146,95 @@ public partial class MainWindow : Window
                 var (adb, fb) = await DeviceService.CheckToolsAsync();
                 owner.Log(adb ? "adb 可用" : "adb 未安装（sudo pacman -S android-tools）");
                 owner.Log(fb ? "fastboot 可用" : "fastboot 未安装");
-                tools.Text = $"adb: {(adb ? "✓" : "✗")}    fastboot: {(fb ? "✓" : "✗")}";
-                owner.SetStatus(adb ? "adb 就绪" : "缺少 adb");
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    tools.Text = $"adb: {(adb ? "✓" : "✗")}    fastboot: {(fb ? "✓" : "✗")}";
+                    owner.SetStatus(adb ? "adb 就绪" : "缺少 adb");
+                });
             };
             Children.Add(btn);
         }
     }
 
     // ───────────────────────── 设备连接 ─────────────────────────
-    private sealed class DevicePage : Grid
+    private sealed class DevicePage : StackPanel
     {
         public DevicePage(MainWindow owner)
         {
-            ColumnDefinitions = new ColumnDefinitions("*");
-            RowDefinitions = new RowDefinitions("Auto,Auto,*");
+            Spacing = 8;
+            Margin = new Thickness(0,4,0,4);
 
-            var list = new ListBox { Margin = new Thickness(0,4,0,8) };
-            list.ItemTemplate = new FuncDataTemplate<string>((_, _) => new TextBlock
-            {
-                FontFamily = new FontFamily("monospace"),
-            });
+            var list = new ListBox();
+            list.ItemTemplate = new FuncDataTemplate<string>((d, _) => new TextBlock { Text = d, FontFamily = new FontFamily("monospace") });
             Children.Add(list);
 
-            var refresh = new Button { Content = "刷新设备列表", Margin = new Thickness(0,0,0,8) };
+            var refresh = new Button { Content = "刷新设备列表" };
             refresh.Click += async (_, _) =>
             {
                 owner.Log("执行 adb devices ...");
                 var devices = await DeviceService.GetDevicesAsync();
-                list.ItemsSource = devices.Select(d => $"{d.Serial}\t{d.State}").ToList();
-                owner.Log(devices.Count == 0 ? "未检测到设备（请确认 USB 调试已开启）" : $"检测到 {devices.Count} 台设备");
+                var items = devices.Select(d => $"{d.Serial}\t{d.State}").ToList();
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    list.ItemsSource = items;
+                    owner.Log(devices.Count == 0 ? "未检测到设备（请确认 USB 调试已开启）" : $"检测到 {devices.Count} 台设备");
+                });
             };
             Children.Add(refresh);
 
-            var reboot = new Button { Content = "重启到 fastboot", Margin = new Thickness(0,4,0,0) };
-            reboot.Click += async (_, _) =>
+            // 上游·快捷重启：system / recovery / fastboot / edl / sideload
+            Children.Add(new TextBlock { Text = "快捷重启：" });
+            var rebootRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            foreach (var (label, mode) in new[]
             {
-                owner.Log("执行 adb reboot fastboot ...");
-                var (ok, o, e) = await DeviceService.RebootAsync("fastboot");
-                owner.Log(ok ? "已发送重启命令" : $"失败: {e}");
+                ("重启系统", ""), ("重启Recovery", "recovery"), ("重启Fastboot", "bootloader"),
+                ("重启EDL", "edl"), ("重启Sideload", "sideload"),
+            })
+            {
+                var rb = new Button { Content = label };
+                var m = mode; // 闭包捕获
+                rb.Click += async (_, _) =>
+                {
+                    var argv = m.Length == 0 ? new[] { "reboot" } : new[] { "reboot", m };
+                    owner.Log($"adb {string.Join(" ", argv)} ...");
+                    var (ok, o, e) = await DeviceService.RunAsync(DeviceService.AdbPath, argv, CancellationToken.None, 30000);
+                    owner.Log(ok ? $"已发送重启命令({(m.Length == 0 ? "system" : m)})" : $"失败: {e}");
+                };
+                rebootRow.Children.Add(rb);
+            }
+            Children.Add(rebootRow);
+
+            // 上游·无线调试：tcpip / connect / disconnect
+            Children.Add(new TextBlock { Text = "无线调试：" });
+            var wirelessRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            var tcpip = new Button { Content = "开启无线ADB(5555)" };
+            tcpip.Click += async (_, _) =>
+            {
+                owner.Log("adb tcpip 5555 ...");
+                var (ok, o, e) = await DeviceService.RunAsync(DeviceService.AdbPath, new[] { "tcpip", "5555" }, CancellationToken.None, 15000);
+                owner.Log(ok ? $"无线Adb已开启:\n{o}（配对请用 adb pair IP:PORT 配对码）" : $"失败: {e}");
             };
-            Children.Add(reboot);
+            wirelessRow.Children.Add(tcpip);
+            var disconnect = new Button { Content = "断开全部无线" };
+            disconnect.Click += async (_, _) =>
+            {
+                var (ok, o, e) = await DeviceService.RunAsync(DeviceService.AdbPath, new[] { "disconnect" }, CancellationToken.None, 15000);
+                owner.Log(ok ? "已断开全部无线连接" : $"失败: {e}");
+            };
+            wirelessRow.Children.Add(disconnect);
+            Children.Add(wirelessRow);
+            var ipBox = new TextBox { Watermark = "无线连接 IP:端口，如 192.168.1.5:5555" };
+            Children.Add(ipBox);
+            var connectBtn = new Button { Content = "无线连接" };
+            connectBtn.Click += async (_, _) =>
+            {
+                var ip = ipBox.Text?.Trim() ?? "";
+                if (ip.Length == 0) { owner.Log("请填写 IP:端口"); return; }
+                owner.Log($"adb connect {ip} ...");
+                var (ok, o, e) = await DeviceService.RunAsync(DeviceService.AdbPath, new[] { "connect", ip }, CancellationToken.None, 15000);
+                owner.Log(ok ? $"连接结果:\n{o}" : $"失败: {e}\n{o}");
+            };
+            Children.Add(connectBtn);
         }
     }
 
@@ -147,75 +248,184 @@ public partial class MainWindow : Window
             Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "依赖 scrcpy：sudo pacman -S scrcpy。启动后弹出独立投屏窗口。" });
             var serial = new TextBox { Watermark = "设备序列号（留空=自动）" };
             var bitrate = new TextBox { Watermark = "码率 kbps，如 2000（留空=默认）" };
-            Children.Add(serial); Children.Add(bitrate);
+            var maxSize = new TextBox { Watermark = "窗口最大边长像素，如 1024（留空=原始分辨率）" };
+            var maxFps = new TextBox { Watermark = "帧率上限，如 60（留空=默认）" };
+            var title = new TextBox { Watermark = "投屏窗口标题（留空=默认）" };
+            Children.Add(serial); Children.Add(bitrate); Children.Add(maxSize); Children.Add(maxFps); Children.Add(title);
+
+            // 鼠标/键盘控制（scrcpy 原生能力：sdk 默认把鼠标左键映射为触摸）
+            Children.Add(new TextBlock { Text = "鼠标控制模式：" });
+            var mouseMode = new ComboBox
+            {
+                ItemsSource = new[] { "sdk（推荐：左键=触摸，右键=返回）", "uhid（模拟物理鼠标）", "disabled（仅观看，不控制）" },
+                SelectedIndex = 0,
+                MinWidth = 320,
+            };
+            Children.Add(mouseMode);
+            Children.Add(new TextBlock { Text = "键盘控制模式：" });
+            var kbdMode = new ComboBox
+            {
+                ItemsSource = new[] { "sdk（推荐：直接输入文字）", "uhid（模拟物理键盘）", "disabled（禁用键盘）" },
+                SelectedIndex = 0,
+                MinWidth = 320,
+            };
+            Children.Add(kbdMode);
+            Children.Add(new TextBlock
+            {
+                TextWrapping = TextWrapping.Wrap,
+                Text = "鼠标操作说明：左键=触摸点击，右键=返回，中键=Home，滚轮=上下滑动，按住左键拖动=滑动。\n投屏窗口自动置顶（--always-on-top），若仍被遮挡请点击窗口标题栏激活。",
+                FontSize = 12,
+                Foreground = new SolidColorBrush(Color.Parse("#888888")),
+            });
+
             var launch = new Button { Content = "启动投屏" };
             launch.Click += (_, _) =>
             {
-                var s = serial.Text.Trim();
-                var b = bitrate.Text.Trim();
+                var s = serial.Text?.Trim() ?? "";
+                var b = bitrate.Text?.Trim() ?? "";
+                var ms = maxSize.Text?.Trim() ?? "";
+                var fps = maxFps.Text?.Trim() ?? "";
+                var t = title.Text?.Trim() ?? "";
                 var args = new List<string>();
                 if (!string.IsNullOrEmpty(s)) { args.Add("--serial"); args.Add(s); }
                 if (!string.IsNullOrEmpty(b)) { args.Add("--video-bit-rate"); args.Add(b + "K"); }
+                if (!string.IsNullOrEmpty(ms) && int.TryParse(ms, out _)) { args.Add("--max-size"); args.Add(ms); }
+                if (!string.IsNullOrEmpty(fps) && int.TryParse(fps, out _)) { args.Add("--max-fps"); args.Add(fps); }
+                if (!string.IsNullOrEmpty(t)) { args.Add("--window-title"); args.Add(t); }
+                // 鼠标/键盘模式：0=sdk 1=uhid 2=disabled
+                var mm = mouseMode.SelectedIndex == 1 ? "uhid" : mouseMode.SelectedIndex == 2 ? "disabled" : "sdk";
+                var km = kbdMode.SelectedIndex == 1 ? "uhid" : kbdMode.SelectedIndex == 2 ? "disabled" : "sdk";
+                args.Add($"--mouse={mm}");
+                args.Add($"--keyboard={km}");
                 owner.Log($"启动 scrcpy {string.Join(" ", args)} ...");
-                _ = LaunchScrcpy(owner, args);
+                LaunchScrcpy(owner, args);
             };
             Children.Add(launch);
         }
 
-        private static async Task LaunchScrcpy(MainWindow owner, List<string> args)
+        private static void LaunchScrcpy(MainWindow owner, List<string> args)
         {
+            var diag = "/tmp/violet-scrcpy.log";
             try
             {
+                var argStr = "--no-audio --always-on-top";
+                if (args.Count > 0) argStr += " " + string.Join(" ", args);
+                System.IO.File.AppendAllText(diag, $"[{DateTime.Now:HH:mm:ss}] LaunchScrcpy args=\"{argStr}\"\n");
+                // setsid + nohup + 输出重定向：scrcpy 完全脱离父进程会话与 stdio，
+                // 避免父进程句柄/环境差异导致 SDL 初始化失败闪退
                 var psi = new System.Diagnostics.ProcessStartInfo
                 {
-                    FileName = "scrcpy",
-                    UseShellExecute = true,
-                    CreateNoWindow = false,
+                    FileName = "/bin/bash",
+                    Arguments = $"-c \"setsid nohup scrcpy {argStr} >>{diag} 2>&1 &\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
                 };
-                foreach (var a in args) psi.ArgumentList.Add(a);
-                using var p = System.Diagnostics.Process.Start(psi);
-                owner.Log("投屏窗口已启动，关闭窗口即结束。");
-                await p.WaitForExitAsync();
-                owner.Log("投屏进程已退出。");
+                var p = System.Diagnostics.Process.Start(psi);
+                System.IO.File.AppendAllText(diag, $"[{DateTime.Now:HH:mm:ss}] bash PID={p?.Id}, 已脱离会话启动\n");
+                owner.Log($"投屏已启动(args={argStr})，日志: {diag}");
             }
-            catch (Exception ex) { owner.Log($"启动失败: {ex.Message}（确认已安装 scrcpy）"); }
+            catch (Exception ex)
+            {
+                System.IO.File.AppendAllText(diag, $"[{DateTime.Now:HH:mm:ss}] EXCEPTION: {ex}\n");
+                owner.Log($"启动失败: {ex.Message}（确认已安装 scrcpy）");
+            }
         }
     }
 
     // ───────────────────────── 基本刷入 ─────────────────────────
-    private sealed class FlashPage : Grid
+    private sealed class FlashPage : StackPanel
     {
         public FlashPage(MainWindow owner)
         {
-            ColumnDefinitions = new ColumnDefinitions("*");
-            RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,*");
+            Spacing = 8;
+            Margin = new Thickness(0,4,0,4);
 
-            var parts = new TextBox { Watermark = "分区名，如 boot / init_boot / vbmeta", Margin = new Thickness(0,0,0,6) };
+            var parts = new TextBox { Watermark = "分区名，如 boot / init_boot / vbmeta" };
             Children.Add(parts);
-            var img = new TextBox { Watermark = "镜像文件路径，如 /home/you/boot.img", Margin = new Thickness(0,0,0,6) };
+            var img = new TextBox { Watermark = "镜像文件路径，如 /home/you/boot.img" };
             Children.Add(img);
-            var btn = new Button { Content = "fastboot flash", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0,4,0,0) };
+            var out_ = new TextBox { IsReadOnly = true, FontFamily = new FontFamily("monospace"), FontSize = 12, MinHeight = 80, TextWrapping = TextWrapping.Wrap };
+            var btn = new Button { Content = "fastboot flash" };
             btn.Click += async (_, _) =>
             {
-                var p = parts.Text.Trim(); var i = img.Text.Trim();
+                var p = parts.Text?.Trim() ?? ""; var i = img.Text?.Trim() ?? "";
                 if (p.Length == 0 || i.Length == 0) { owner.Log("请填写分区名与镜像路径"); return; }
                 owner.Log($"fastboot flash {p} {i} ...");
                 var (ok, o, e) = await DeviceService.FlashAsync(p, i);
-                owner.Log(ok ? $"刷写成功:\n{o}" : $"刷写失败:\n{o}\n{e}");
+                var result = ok ? $"刷写成功:\n{o}" : $"刷写失败:\n{o}\n{e}";
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => { out_.Text = result; owner.Log(result); });
             };
             Children.Add(btn);
-            var erase = new Button { Content = "fastboot erase（擦除分区）", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0,4,0,0) };
+            var erase = new Button { Content = "fastboot erase（擦除分区）" };
             erase.Click += async (_, _) =>
             {
-                var p = parts.Text.Trim();
+                var p = parts.Text?.Trim() ?? "";
                 if (p.Length == 0) { owner.Log("请填写分区名"); return; }
                 owner.Log($"fastboot erase {p} ...");
                 var (ok, o, e) = await DeviceService.EraseAsync(p);
-                owner.Log(ok ? $"擦除成功:\n{o}" : $"擦除失败:\n{o}\n{e}");
+                var result = ok ? $"擦除成功:\n{o}" : $"擦除失败:\n{o}\n{e}";
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => { out_.Text = result; owner.Log(result); });
             };
             Children.Add(erase);
-            var out_ = new TextBox { IsReadOnly = true, FontFamily = new FontFamily("monospace"), FontSize = 12, MinHeight = 80 };
             Children.Add(out_);
+
+            // 上游·解锁/回锁指令
+            var lockRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            var unlock = new Button { Content = "解锁 Bootloader（会清数据）" };
+            unlock.Click += async (_, _) =>
+            {
+                owner.Log("fastboot flashing unlock ...（设备需在 fastboot 模式，屏幕上确认）");
+                var (ok, o, e) = await DeviceService.RunAsync(DeviceService.FastbootPath, new[] { "flashing", "unlock" }, CancellationToken.None, 120000);
+                var result = ok ? $"解锁命令完成:\n{o}" : $"失败:\n{o}\n{e}";
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => { out_.Text = result; owner.Log(result); });
+            };
+            lockRow.Children.Add(unlock);
+            var relock = new Button { Content = "回锁 Bootloader（会清数据）" };
+            relock.Click += async (_, _) =>
+            {
+                owner.Log("fastboot flashing lock ...");
+                var (ok, o, e) = await DeviceService.RunAsync(DeviceService.FastbootPath, new[] { "flashing", "lock" }, CancellationToken.None, 120000);
+                var result = ok ? $"回锁命令完成:\n{o}" : $"失败:\n{o}\n{e}";
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => { out_.Text = result; owner.Log(result); });
+            };
+            lockRow.Children.Add(relock);
+            Children.Add(lockRow);
+
+            // 上游·FRP 擦除
+            var frp = new Button { Content = "擦除 FRP（fastboot erase frp）" };
+            frp.Click += async (_, _) =>
+            {
+                owner.Log("fastboot erase frp ...");
+                var (ok, o, e) = await DeviceService.RunAsync(DeviceService.FastbootPath, new[] { "erase", "frp" }, CancellationToken.None, 60000);
+                var result = ok ? $"FRP 擦除完成:\n{o}" : $"失败:\n{o}\n{e}";
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => { out_.Text = result; owner.Log(result); });
+            };
+            Children.Add(frp);
+
+            // 上游·槽位切换
+            Children.Add(new TextBlock { Text = "槽位管理（fastboot 模式）：" });
+            var slotRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            var querySlot = new Button { Content = "查询当前槽位" };
+            querySlot.Click += async (_, _) =>
+            {
+                var (ok, o, e) = await DeviceService.RunAsync(DeviceService.FastbootPath, new[] { "getvar", "current-slot" }, CancellationToken.None, 15000);
+                var result = ok ? $"当前槽位:\n{o}" : $"失败(设备需在 fastboot 模式):\n{e}";
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => { out_.Text = result; owner.Log(result); });
+            };
+            slotRow.Children.Add(querySlot);
+            foreach (var slot in new[] { "a", "b" })
+            {
+                var sb2 = new Button { Content = $"设为活动槽位 {slot.ToUpper()}" };
+                var sl = slot;
+                sb2.Click += async (_, _) =>
+                {
+                    owner.Log($"fastboot set_active {sl} ...");
+                    var (ok, o, e) = await DeviceService.RunAsync(DeviceService.FastbootPath, new[] { "set_active", sl }, CancellationToken.None, 30000);
+                    owner.Log(ok ? $"已设活动槽位 {sl.ToUpper()}" : $"失败: {e}");
+                };
+                slotRow.Children.Add(sb2);
+            }
+            Children.Add(slotRow);
         }
     }
 
@@ -226,14 +436,34 @@ public partial class MainWindow : Window
         {
             Spacing = 8;
             Children.Add(new TextBlock { Text = "可视刷写（分区表读取 + 读写擦）", FontSize = 16, FontWeight = FontWeight.SemiBold });
+            var gptOutput = new TextBox { IsReadOnly = true, FontFamily = new FontFamily("monospace"), FontSize = 12, MinHeight = 120, TextWrapping = TextWrapping.Wrap };
+            var readAdb = new Button { Content = "ADB 分区表（ls /dev/block/by-name/，需 Root）" };
+            readAdb.Click += async (_, _) =>
+            {
+                owner.Log("adb shell su -c ls -l /dev/block/by-name/ ...");
+                var (ok, o, e) = await DeviceService.ShellAsync("su -c ls -l /dev/block/by-name/");
+                if (!ok || o.Length == 0) { owner.Log($"ADB 读取失败（尝试无需 Root 的 Fastboot 模式）: {e}"); return; }
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    gptOutput.Text = o;
+                    owner.Log($"ADB 分区表已读取，{o.Split('\n').Length} 行");
+                });
+            };
+            Children.Add(readAdb);
             var read = new Button { Content = "读取 fastboot 分区表 (getvar all)" };
             read.Click += async (_, _) =>
             {
                 owner.Log("fastboot getvar all ...");
                 var (ok, o, e) = await DeviceService.RunAsync(DeviceService.FastbootPath, new[] { "getvar", "all" }, CancellationToken.None, 30000);
-                owner.Log(ok ? o : $"失败:\n{o}\n{e}");
+                if (!ok) { owner.Log($"失败:\n{e}"); return; }
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    gptOutput.Text = o;
+                    owner.Log($"分区表已读取，{o.Split('\n').Count(l => !string.IsNullOrWhiteSpace(l))} 行");
+                });
             };
             Children.Add(read);
+            Children.Add(gptOutput);
             Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "分区读写擦复用「基本刷入」页：分区名 + 镜像路径 → flash/erase。" });
         }
     }
@@ -261,15 +491,28 @@ public partial class MainWindow : Window
             Children.Add(new TextBlock { Text = "模块专区（批量安装 Root 模块）", FontSize = 16, FontWeight = FontWeight.SemiBold });
             var mod = new TextBox { Watermark = "模块 zip 本地路径" };
             Children.Add(mod);
+            var detect = new Button { Content = "检测 Root 管理器" };
+            detect.Click += async (_, _) =>
+            {
+                owner.Log("检测 Root 管理器（magisk / ksud / apd）...");
+                var found = false;
+                foreach (var (bin, name) in new[] { ("magisk", "Magisk"), ("ksud", "KernelSU"), ("apd", "APatch") })
+                {
+                    var (ok, o, _) = await DeviceService.ShellAsync($"su -c command -v {bin}");
+                    if (ok && o.Contains(bin)) { owner.Log($"✓ 检测到 {name} ({bin})"); found = true; }
+                }
+                if (!found) owner.Log("未检测到 Magisk / KernelSU / APatch（设备可能未 Root 或未授权 su）");
+            };
+            Children.Add(detect);
             var install = new Button { Content = "adb install-module（需 Root + Magisk/KernelSU）" };
             install.Click += async (_, _) =>
             {
-                var m = mod.Text.Trim();
+                var m = mod.Text?.Trim() ?? "";
                 if (m.Length == 0) { owner.Log("请填写模块 zip 路径"); return; }
                 owner.Log($"推送模块并安装: {m}");
                 var (ok, o, e) = await DeviceService.RunAsync(DeviceService.AdbPath, new[] { "push", m, "/sdcard/Download/mod.zip" });
                 if (!ok) { owner.Log($"推送失败: {e}"); return; }
-                var (ok2, o2, e2) = await DeviceService.ShellAsync("su -c 'magisk --install-module /sdcard/Download/mod.zip'");
+                var (ok2, o2, e2) = await DeviceService.ShellAsync("su -c magisk --install-module /sdcard/Download/mod.zip");
                 owner.Log(ok2 ? $"安装成功:\n{o2}" : $"安装失败（确认已 Root）:\n{o2}\n{e2}");
             };
             Children.Add(install);
@@ -290,7 +533,7 @@ public partial class MainWindow : Window
             var dl = new Button { Content = "开始下载" };
             dl.Click += (_, _) =>
             {
-                var u = url.Text.Trim(); var d = dir.Text.Trim();
+                var u = url.Text?.Trim() ?? ""; var d = dir.Text?.Trim() ?? "";
                 if (u.Length == 0 || d.Length == 0) { owner.Log("请填写 URL 与保存目录"); return; }
                 owner.Log($"aria2c -x16 -c -d {d} {u}");
                 _ = RunAria2(owner, u, d);
@@ -336,7 +579,7 @@ public partial class MainWindow : Window
             var push = new Button { Content = "推送（电脑 → 手机）" };
             push.Click += async (_, _) =>
             {
-                if (local.Text.Length == 0 || remote.Text.Length == 0) { owner.Log("请填写本地与设备路径"); return; }
+                if (string.IsNullOrEmpty(local.Text) || string.IsNullOrEmpty(remote.Text)) { owner.Log("请填写本地与设备路径"); return; }
                 owner.Log($"adb push {local.Text} {remote.Text} ...");
                 var (ok, o, e) = await DeviceService.PushAsync(local.Text, remote.Text);
                 owner.Log(ok ? $"推送成功:\n{o}" : $"推送失败:\n{o}\n{e}");
@@ -345,94 +588,137 @@ public partial class MainWindow : Window
             var pull = new Button { Content = "拉取（手机 → 电脑）" };
             pull.Click += async (_, _) =>
             {
-                if (local.Text.Length == 0 || remote.Text.Length == 0) { owner.Log("请填写设备与本地路径"); return; }
+                if (string.IsNullOrEmpty(local.Text) || string.IsNullOrEmpty(remote.Text)) { owner.Log("请填写设备与本地路径"); return; }
                 owner.Log($"adb pull {remote.Text} {local.Text} ...");
                 var (ok, o, e) = await DeviceService.PullAsync(remote.Text, local.Text);
                 owner.Log(ok ? $"拉取成功:\n{o}" : $"拉取失败:\n{o}\n{e}");
             };
             Children.Add(pull);
+
+            // 上游·批量安装 APK（adb install）
+            var apkBox = new TextBox { Watermark = "APK 文件路径，多个用空格分隔" };
+            Children.Add(apkBox);
+            var install = new Button { Content = "安装 APK（adb install -r）" };
+            install.Click += async (_, _) =>
+            {
+                var apk = apkBox.Text?.Trim() ?? "";
+                if (apk.Length == 0) { owner.Log("请填写 APK 路径"); return; }
+                foreach (var a in apk.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (!File.Exists(a)) { owner.Log($"文件不存在，跳过: {a}"); continue; }
+                    owner.Log($"adb install -r {a} ...");
+                    var (ok, o, e) = await DeviceService.RunAsync(DeviceService.AdbPath, new[] { "install", "-r", a }, CancellationToken.None, 300000);
+                    owner.Log(ok ? $"安装成功: {a}\n{o}" : $"安装失败: {a}\n{o}\n{e}");
+                }
+            };
+            Children.Add(install);
+
+            // 上游·读取内部存储
+            var lsBtn = new Button { Content = "列出内部存储 /sdcard" };
+            lsBtn.Click += async (_, _) =>
+            {
+                owner.Log("adb shell ls -1 /sdcard/ ...");
+                var (ok, o, e) = await DeviceService.ShellAsync("ls -1 /sdcard/");
+                owner.Log(ok ? $"内部存储:\n{o}" : $"失败:\n{e}");
+            };
+            Children.Add(lsBtn);
         }
     }
 
     // ───────────────────────── 脱机修补（AVB 签名）─────────────────────────
-    private sealed class AvbPage : Grid
+    private sealed class AvbPage : StackPanel
     {
+        // 行辅助：固定宽标签 + 撑满输入框，杜绝 Grid 行堆叠
+        private static StackPanel FormRow(string label, Control input)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, Width = 200, TextWrapping = TextWrapping.Wrap });
+            input.MinWidth = 380;
+            row.Children.Add(input);
+            return row;
+        }
+
         public AvbPage(MainWindow owner)
         {
-            ColumnDefinitions = new ColumnDefinitions("*,12,*");
-            RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,Auto,Auto,*");
+            Spacing = 8;
 
-            var lblKey = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Text = "AVB 私钥目录:" };
-            var keyRoot = new TextBox { Watermark = AvbRoot, Text = AvbRoot };
-            var btnKey = new Button { Content = "检测密钥" };
+            // 密钥目录：留空＝默认（避免长路径撑爆输入框）
+            var keyRoot = new TextBox { Watermark = "留空＝自动检测默认密钥目录" };
+            Children.Add(FormRow("AVB 私钥目录:", keyRoot));
+            var btnKey = new Button { Content = "检测密钥", HorizontalAlignment = HorizontalAlignment.Left };
             btnKey.Click += (_, _) =>
             {
-                var pem = Path.Combine(keyRoot.Text.Trim(), "tools", "pem");
+                var root = string.IsNullOrWhiteSpace(keyRoot.Text) ? AvbRootDefault() : keyRoot.Text!.Trim();
+                var pem = Path.Combine(root, "tools", "pem");
                 var ok4096 = File.Exists(Path.Combine(pem, "testkey_rsa4096.pem"));
                 var ok2048 = File.Exists(Path.Combine(pem, "testkey_rsa2048.pem"));
+                owner.Log($"密钥目录: {root}");
                 owner.Log(ok4096 ? "testkey_rsa4096.pem ✓" : "testkey_rsa4096.pem ✗");
                 owner.Log(ok2048 ? "testkey_rsa2048.pem ✓" : "testkey_rsa2048.pem ✗");
             };
-            Grid.SetRow(lblKey, 0); Grid.SetColumn(lblKey, 0); Children.Add(lblKey);
-            Grid.SetRow(keyRoot, 0); Grid.SetColumn(keyRoot, 1); Children.Add(keyRoot);
-            Grid.SetRow(btnKey, 0); Grid.SetColumn(btnKey, 2); Children.Add(btnKey);
+            Children.Add(btnKey);
 
-            var lblImg = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Text = "vbmeta 镜像:" };
             var vbmeta = new TextBox { Watermark = "/path/to/vbmeta.img" };
-            Grid.SetRow(lblImg, 1); Grid.SetColumn(lblImg, 0); Children.Add(lblImg);
-            Grid.SetRow(vbmeta, 1); Grid.SetColumn(vbmeta, 1); Children.Add(vbmeta);
-
-            var lblBoot = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Text = "boot 镜像:" };
+            Children.Add(FormRow("vbmeta 镜像:", vbmeta));
             var boot = new TextBox { Watermark = "/path/to/boot.img" };
-            Grid.SetRow(lblBoot, 2); Grid.SetColumn(lblBoot, 0); Children.Add(lblBoot);
-            Grid.SetRow(boot, 2); Grid.SetColumn(boot, 1); Children.Add(boot);
+            Children.Add(FormRow("boot 镜像:", boot));
+            var recovery = new TextBox { Watermark = "/path/to/recovery.img（可空）" };
+            Children.Add(FormRow("recovery 镜像（链式，可空）:", recovery));
 
-            var lblChain = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Text = "recovery 镜像（链式，可空）:" };
-            var recovery = new TextBox { Watermark = "/path/to/recovery.img" };
-            Grid.SetRow(lblChain, 3); Grid.SetColumn(lblChain, 0); Children.Add(lblChain);
-            Grid.SetRow(recovery, 3); Grid.SetColumn(recovery, 1); Children.Add(recovery);
+            var out_ = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("monospace"), FontSize = 12, MinHeight = 150 };
 
-            var analyze = new Button { Content = "分析 AVB 公钥", Margin = new Thickness(0,8,0,0) };
-            analyze.Click += (_, _) =>
+            var analyze = new Button { Content = "分析 AVB 公钥（avbtool）", HorizontalAlignment = HorizontalAlignment.Left };
+            analyze.Click += async (_, _) =>
             {
-                var v = vbmeta.Text.Trim();
+                var v = vbmeta.Text?.Trim() ?? "";
                 if (v.Length == 0 || !File.Exists(v)) { owner.Log("请填写存在的 vbmeta.img 路径"); return; }
-                owner.Log($"分析 {v} ...");
-                try
-                {
-                    var r = new NativeAvbRebuilder((m, c) => owner.Log(m));
-                    var profile = r.AnalyzePublicKeys(v);
-                    owner.Log($"主密钥: {profile.MainKey.KeyBits} bits, sha256={profile.MainKey.Sha256[..16]}…");
-                }
-                catch (Exception ex) { owner.Log($"分析失败: {ex.Message}"); }
+                owner.Log($"avbtool info_image --image {v} ...");
+                var (ok, o, e) = await DeviceService.RunAsync("avbtool", new[] { "info_image", "--image", v }, CancellationToken.None, 30000);
+                var result = ok ? o : $"失败:\n{e}";
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => { out_.Text = result; owner.Log(ok ? "分析完成" : $"分析失败: {e}"); });
             };
-            Grid.SetRow(analyze, 4); Grid.SetColumn(analyze, 0); Grid.SetColumnSpan(analyze, 3); Children.Add(analyze);
+            Children.Add(analyze);
 
-            var sign = new Button { Content = "AOSP 链式签名（boot/recovery/vbmeta_system）", Margin = new Thickness(0,8,0,0) };
-            sign.Click += (_, _) =>
+            var sign = new Button { Content = "AOSP 链式签名（avbtool）", HorizontalAlignment = HorizontalAlignment.Left };
+            sign.Click += async (_, _) =>
             {
-                var v = vbmeta.Text.Trim();
-                var b = boot.Text.Trim();
-                var rc = recovery.Text.Trim();
+                var v = vbmeta.Text?.Trim() ?? "";
+                var b = boot.Text?.Trim() ?? "";
+                var rc = recovery.Text?.Trim() ?? "";
                 if (v.Length == 0 || b.Length == 0) { owner.Log("请填写 vbmeta 与 boot 镜像"); return; }
-                owner.Log("开始 AOSP 链式 AVB 签名 ...");
-                try
+                foreach (var f2 in new[] { ("vbmeta", v), ("boot", b) })
+                    if (!File.Exists(f2.Item2)) { owner.Log($"文件不存在: {f2.Item1} = {f2.Item2}"); return; }
+                var keyRootUse = string.IsNullOrWhiteSpace(keyRoot.Text) ? AvbRootDefault() : keyRoot.Text!.Trim();
+                var key = Path.Combine(keyRootUse, "tools", "pem", "testkey_rsa4096.pem");
+                if (!File.Exists(key)) { owner.Log($"密钥不存在: {key}"); return; }
+                var sb = new System.Text.StringBuilder();
+                var partitionSize = (new System.IO.FileInfo(b).Length + 1048576).ToString(); // 预留 1M footer 空间（avbtool 要求 image < partition_size）
+                var (ok1, o1, e1) = await DeviceService.RunAsync("avbtool", new[] { "add_hash_footer", "--image", b, "--partition_name", "boot", "--partition_size", partitionSize, "--key", key, "--algorithm", "SHA256_RSA4096" }, CancellationToken.None, 60000);
+                sb.AppendLine(ok1 ? "boot add_hash_footer ✓" : $"boot 失败: {e1}");
+                if (rc.Length > 0 && File.Exists(rc))
                 {
-                    var r = new NativeAvbRebuilder((m, c) => owner.Log(m));
-                    var imgs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                    {
-                        ["boot"] = b,
-                        ["recovery"] = rc,
-                        ["vbmeta_system"] = rc,
-                    };
-                    r.RebuildAospChain(imgs, v, keyRoot.Text.Trim());
+                    var psRc = (new System.IO.FileInfo(rc).Length + 1048576).ToString();
+                    var (ok2, o2, e2) = await DeviceService.RunAsync("avbtool", new[] { "add_hash_footer", "--image", rc, "--partition_name", "recovery", "--partition_size", psRc, "--key", key, "--algorithm", "SHA256_RSA4096" }, CancellationToken.None, 60000);
+                    sb.AppendLine(ok2 ? "recovery add_hash_footer ✓" : $"recovery 失败: {e2}");
                 }
-                catch (Exception ex) { owner.Log($"签名失败: {ex.Message}"); }
+                var vbmetaArgs = new List<string> { "make_vbmeta_image", "--output", v, "--key", key, "--algorithm", "SHA256_RSA4096", "--include_descriptors_from_image", b };
+                if (rc.Length > 0 && File.Exists(rc)) { vbmetaArgs.Add("--include_descriptors_from_image"); vbmetaArgs.Add(rc); }
+                var (ok3, o3, e3) = await DeviceService.RunAsync("avbtool", vbmetaArgs, CancellationToken.None, 60000);
+                sb.AppendLine(ok3 ? "vbmeta make ✓" : $"vbmeta 失败: {e3}");
+                var result = sb.ToString();
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => { out_.Text = result; owner.Log("签名流程完成"); });
             };
-            Grid.SetRow(sign, 5); Grid.SetColumn(sign, 0); Grid.SetColumnSpan(sign, 3); Children.Add(sign);
+            Children.Add(sign);
 
-            var out_ = new TextBox { IsReadOnly = true, FontFamily = new FontFamily("monospace"), FontSize = 12, MinHeight = 80 };
-            Grid.SetRow(out_, 6); Grid.SetColumn(out_, 0); Grid.SetColumnSpan(out_, 3); Children.Add(out_);
+            Children.Add(new TextBlock { Text = "输出：" });
+            Children.Add(out_);
+        }
+
+        private static string AvbRootDefault()
+        {
+            // 与安装布局一致： exe 同目录/avbtool（安装包内已捆绑密钥）
+            var p = Path.Combine(AppContext.BaseDirectory, "avbtool");
+            return Directory.Exists(p) ? p : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "avbtool"));
         }
     }
 
@@ -445,18 +731,30 @@ public partial class MainWindow : Window
             Children.Add(new TextBlock { Text = "应用管理（adb pm）", FontSize = 16, FontWeight = FontWeight.SemiBold });
             var pkg = new TextBox { Watermark = "包名，如 com.example.app" };
             Children.Add(pkg);
+            var appList = new ListBox { MinHeight = 120 };
+            appList.ItemTemplate = new FuncDataTemplate<string>((d, _) => new TextBlock { Text = d, FontFamily = new FontFamily("monospace"), FontSize = 12 });
+            Children.Add(appList);
             var list = new Button { Content = "列出第三方应用" };
             list.Click += async (_, _) =>
             {
                 owner.Log("adb shell pm list packages -3 ...");
                 var (ok, o, e) = await DeviceService.ShellAsync("pm list packages -3");
-                owner.Log(ok ? o : $"失败: {e}");
+                if (!ok) { owner.Log($"失败: {e}"); return; }
+                var apps = o.Split('\n')
+                    .Where(l => l.StartsWith("package:"))
+                    .Select(l => l.Substring("package:".Length))
+                    .ToList();
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    appList.ItemsSource = apps;
+                    owner.Log($"共 {apps.Count} 个第三方应用");
+                });
             };
             Children.Add(list);
             var uninstall = new Button { Content = "卸载应用" };
             uninstall.Click += async (_, _) =>
             {
-                var p = pkg.Text.Trim();
+                var p = pkg.Text?.Trim() ?? "";
                 if (p.Length == 0) { owner.Log("请填写包名"); return; }
                 owner.Log($"adb uninstall {p} ...");
                 var (ok, o, e) = await DeviceService.RunAsync(DeviceService.AdbPath, new[] { "uninstall", p });
@@ -466,13 +764,78 @@ public partial class MainWindow : Window
             var clear = new Button { Content = "清除应用数据" };
             clear.Click += async (_, _) =>
             {
-                var p = pkg.Text.Trim();
+                var p = pkg.Text?.Trim() ?? "";
                 if (p.Length == 0) { owner.Log("请填写包名"); return; }
                 owner.Log($"adb shell pm clear {p} ...");
                 var (ok, o, e) = await DeviceService.ShellAsync($"pm clear {p}");
                 owner.Log(ok ? $"清除成功:\n{o}" : $"清除失败:\n{o}\n{e}");
             };
             Children.Add(clear);
+
+            // 上游·冻结管理：冻结 / 解冻 / 冻结列表（列表复用 appList）
+            var freezeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            var freeze = new Button { Content = "冻结应用" };
+            freeze.Click += async (_, _) =>
+            {
+                var p = pkg.Text?.Trim() ?? "";
+                if (p.Length == 0) { owner.Log("请填写包名"); return; }
+                owner.Log($"adb shell pm disable-user --user 0 {p} ...");
+                var (ok, o, e) = await DeviceService.ShellAsync($"pm disable-user --user 0 {p}");
+                owner.Log(ok ? $"冻结成功:\n{o}" : $"冻结失败:\n{o}\n{e}");
+            };
+            freezeRow.Children.Add(freeze);
+            var unfreeze = new Button { Content = "解冻应用" };
+            unfreeze.Click += async (_, _) =>
+            {
+                var p = pkg.Text?.Trim() ?? "";
+                if (p.Length == 0) { owner.Log("请填写包名"); return; }
+                owner.Log($"adb shell pm enable {p} ...");
+                var (ok, o, e) = await DeviceService.ShellAsync($"pm enable {p}");
+                owner.Log(ok ? $"解冻成功:\n{o}" : $"解冻失败:\n{o}\n{e}");
+            };
+            freezeRow.Children.Add(unfreeze);
+            var listFrozen = new Button { Content = "列出冻结应用" };
+            listFrozen.Click += async (_, _) =>
+            {
+                owner.Log("adb shell pm list packages -d ...");
+                var (ok, o, e) = await DeviceService.ShellAsync("pm list packages -d");
+                if (!ok) { owner.Log($"失败: {e}"); return; }
+                var apps = o.Split('\n')
+                    .Where(l => l.StartsWith("package:"))
+                    .Select(l => l.Substring("package:".Length))
+                    .ToList();
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    appList.ItemsSource = apps;
+                    owner.Log($"共 {apps.Count} 个冻结应用（列表已刷新，点击即填入包名）");
+                });
+            };
+            freezeRow.Children.Add(listFrozen);
+            Children.Add(freezeRow);
+
+            // 上游·提取 APK 到 PC
+            var extract = new Button { Content = "提取 APK 到 PC（保存到 /tmp）" };
+            extract.Click += async (_, _) =>
+            {
+                var p = pkg.Text?.Trim() ?? "";
+                if (p.Length == 0) { owner.Log("请填写包名"); return; }
+                owner.Log($"查询 APK 路径: pm path {p} ...");
+                var (ok, o, e) = await DeviceService.ShellAsync($"pm path {p}");
+                if (!ok || !o.Contains("base.apk")) { owner.Log($"未找到 APK:\n{o}{e}"); return; }
+                var apkPath = o.Split('\n').First(l => l.Contains("base.apk"))
+                    .Split(':')[1].Trim();
+                var localPath = $"/tmp/{p}.apk";
+                owner.Log($"adb pull {apkPath} {localPath} ...");
+                var (ok2, o2, e2) = await DeviceService.PullAsync(apkPath, localPath);
+                owner.Log(ok2 ? $"提取成功:\n{o2}" : $"提取失败:\n{o2}\n{e2}");
+            };
+            Children.Add(extract);
+
+            // 点击列表项自动填入包名
+            appList.SelectionChanged += (_, _) =>
+            {
+                if (appList.SelectedItem is string s) pkg.Text = s;
+            };
         }
     }
 
@@ -482,29 +845,42 @@ public partial class MainWindow : Window
         public PayloadPage(MainWindow owner)
         {
             Spacing = 8;
-            Children.Add(new TextBlock { Text = "Payload 解包（payload-dumper 逻辑层已移植）", FontSize = 16, FontWeight = FontWeight.SemiBold });
-            var zip = new TextBox { Watermark = "OTA 全量包 zip 或 payload.bin 路径/URL" };
-            var outDir = new TextBox { Watermark = "输出目录" };
-            Children.Add(zip); Children.Add(outDir);
-            var parse = new Button { Content = "解析 manifest + 列出分区" };
+            Children.Add(new TextBlock { Text = "Payload 解包（payload-dumper-go 原生）", FontSize = 16, FontWeight = FontWeight.SemiBold });
+            var zip = new TextBox { Watermark = "OTA 全量包 zip 或 payload.bin 路径" };
+            Children.Add(zip);
+            var outDir = new TextBox { Watermark = "输出目录（解包时用）" };
+            Children.Add(outDir);
+            var partList = new ListBox { MinHeight = 120 };
+            partList.ItemTemplate = new FuncDataTemplate<string>((d, _) => new TextBlock { Text = d, FontFamily = new FontFamily("monospace"), FontSize = 12 });
+            Children.Add(partList);
+            var parse = new Button { Content = "列出分区（payload-dumper-go -l）" };
             parse.Click += async (_, _) =>
             {
-                var z = zip.Text.Trim();
+                var z = zip.Text?.Trim() ?? "";
                 if (z.Length == 0) { owner.Log("请填写 payload 路径"); return; }
-                owner.Log($"解析 {z} ...");
-                try
+                owner.Log($"payload-dumper-go -l {z} ...");
+                var (ok, o, e) = await DeviceService.RunAsync("payload-dumper-go", new[] { "-l", z }, CancellationToken.None, 60000);
+                if (!ok) { owner.Log($"失败: {e}"); return; }
+                var items = o.Split('\n').Where(l => !string.IsNullOrWhiteSpace(l)).ToList();
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 {
-                    using var cts = new CancellationTokenSource(60000);
-                    var src = await PayloadProcessing.OpenSourceAsync(z, cts.Token);
-                    var (reader, size) = await PayloadProcessing.OpenPayloadReaderAsync(src, cts.Token);
-                    var ctx = await PayloadProcessing.ReadManifestAsync(reader, cts.Token);
-                    var parts = PayloadProcessing.GetPartitions(ctx);
-                    owner.Log($"payload 大小 {size} 字节，分区 {parts.Count} 个：");
-                    foreach (var p in parts) owner.Log($"  {p.Name,-18} {p.SizeReadable}");
-                }
-                catch (Exception ex) { owner.Log($"解析失败: {ex.Message}"); }
+                    partList.ItemsSource = items;
+                    owner.Log($"分区列表已加载，{items.Count} 行");
+                });
             };
             Children.Add(parse);
+            var extract = new Button { Content = "解包全部分区（payload-dumper-go）" };
+            extract.Click += async (_, _) =>
+            {
+                var z = zip.Text?.Trim() ?? "";
+                var d = outDir.Text?.Trim() ?? "";
+                if (z.Length == 0 || d.Length == 0) { owner.Log("请填写 payload 路径与输出目录"); return; }
+                Directory.CreateDirectory(d);
+                owner.Log($"payload-dumper-go -o {d} {z} ...");
+                var (ok, o, e) = await DeviceService.RunAsync("payload-dumper-go", new[] { "-o", d, z }, CancellationToken.None, 600000);
+                owner.Log(ok ? $"解包完成:\n{o}" : $"解包失败:\n{e}");
+            };
+            Children.Add(extract);
         }
     }
 
@@ -522,7 +898,7 @@ public partial class MainWindow : Window
             var pull = new Button { Content = "拉取备份" };
             pull.Click += async (_, _) =>
             {
-                if (remote.Text.Length == 0 || local.Text.Length == 0) { owner.Log("请填写设备目录与本地目录"); return; }
+                if (string.IsNullOrEmpty(remote.Text) || string.IsNullOrEmpty(local.Text)) { owner.Log("请填写设备目录与本地目录"); return; }
                 owner.Log($"adb pull {remote.Text} {local.Text} ...");
                 var (ok, o, e) = await DeviceService.PullAsync(remote.Text, local.Text);
                 owner.Log(ok ? $"备份成功:\n{o}" : $"备份失败:\n{o}\n{e}");
@@ -531,100 +907,105 @@ public partial class MainWindow : Window
         }
     }
 
-    // ───────────────────────── EDL刷写 ─────────────────────────
+    // ───────────────────────── EDL刷写（edl 原生）─────────────────────────
     private sealed class EdlPage : StackPanel
     {
         private readonly MainWindow _owner;
-        private readonly EdlService _edl = new();
         private readonly ListBox _partList = new() { Margin = new Thickness(0,4,0,4) };
-        private readonly TextBox _port = new() { Watermark = "串口，如 /dev/ttyUSB0" };
+        private readonly TextBox _port = new() { Watermark = "串口，如 /dev/ttyUSB0（留空=自动）" };
         private readonly TextBox _prog = new() { Watermark = "firehose programmer 文件路径" };
+        private string _lastPartName = "";
 
         public EdlPage(MainWindow owner)
         {
             _owner = owner;
             Spacing = 8;
-            Children.Add(new TextBlock { Text = "EDL刷写（9008，SharpEDL 跨平台）", FontSize = 16, FontWeight = FontWeight.SemiBold });
-            Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "设备需进入 9008 模式（需驱动 + firehose programmer 文件）。用 SharpEDL 替代 Windows QSaharaServer/fh_loader。" });
+            Children.Add(new TextBlock { Text = "EDL刷写（9008，edl 原生 CLI）", FontSize = 16, FontWeight = FontWeight.SemiBold });
+            Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "设备需进入 9008 模式。用 bkerler/edl 原生工具替代 Windows QSaharaServer/fh_loader。" });
             Children.Add(_port); Children.Add(_prog);
-            var connect = new Button { Content = "连接设备" };
-            connect.Click += (_, _) =>
-            {
-                _owner.Log($"连接 {_port.Text} ...");
-                try
-                {
-                    _edl.Connect(_port.Text.Trim(), _prog.Text.Trim(), m => _owner.Log(m));
-                    _owner.Log("连接成功，可读取分区表");
-                    _ = LoadGpt();
-                }
-                catch (Exception ex) { _owner.Log($"连接失败: {ex.Message}"); }
-            };
-            Children.Add(connect);
 
-            var readGpt = new Button { Content = "读取分区表 (GPT)" };
-            readGpt.Click += (_, _) => _ = LoadGpt();
+            var readGpt = new Button { Content = "读取分区表（edl printgpt）" };
+            readGpt.Click += async (_, _) =>
+            {
+                var args = BuildEdlArgs("printgpt");
+                _owner.Log($"edl printgpt ...");
+                var (ok, o, e) = await DeviceService.RunAsync("edl", args, CancellationToken.None, 60000);
+                if (!ok) { _owner.Log($"失败: {e}"); return; }
+                var lines = o.Split('\n').Where(l => !string.IsNullOrWhiteSpace(l)).ToList();
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    _partList.ItemsSource = lines;
+                    _owner.Log($"分区表已读取，{lines.Count} 行");
+                });
+            };
             Children.Add(readGpt);
 
-            _partList.ItemTemplate = new FuncDataTemplate<PartitionInfo>((p, _) => new TextBlock
+            _partList.ItemTemplate = new FuncDataTemplate<string>((d, _) => new TextBlock { Text = d, FontFamily = new FontFamily("monospace"), FontSize = 12 });
+            _partList.SelectionChanged += (_, _) =>
             {
-                FontFamily = new FontFamily("monospace"),
-                Text = p != null ? $"{p.Label,-16} LUN{p.Lun}  {p.SectorLen * p.BytesPerSector / 1024 / 1024}MB  @{p.StartSector}" : "",
-            });
+                if (_partList.SelectedItem is string s)
+                {
+                    // 提取分区名（第一个单词）
+                    _lastPartName = s.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+                }
+            };
             Children.Add(new TextBlock { Text = "分区列表：" });
             Children.Add(_partList);
 
             var outFile = new TextBox { Watermark = "读取输出文件路径" };
             var imgFile = new TextBox { Watermark = "写入镜像文件路径" };
             Children.Add(outFile); Children.Add(imgFile);
-            var read = new Button { Content = "读取选中分区" };
-            read.Click += (_, _) => _ = ReadSelected(outFile.Text);
-            Children.Add(read);
-            var write = new Button { Content = "写入选中分区" };
-            write.Click += (_, _) => _ = WriteSelected(imgFile.Text);
-            Children.Add(write);
-            var erase = new Button { Content = "擦除选中分区" };
-            erase.Click += (_, _) => _ = EraseSelected();
-            Children.Add(erase);
-            var reset = new Button { Content = "重启设备" };
-            reset.Click += (_, _) => _ = Task.Run(() =>
+            var read = new Button { Content = "读取选中分区（edl r）" };
+            read.Click += async (_, _) =>
             {
-                try { _edl.Reset(m => _owner.Log(m)); _owner.Log("已重启"); }
-                catch (Exception ex) { _owner.Log($"重启失败: {ex.Message}"); }
-            });
+                if (string.IsNullOrEmpty(_lastPartName)) { _owner.Log("请先在列表选择分区"); return; }
+                if (string.IsNullOrWhiteSpace(outFile.Text)) { _owner.Log("请填写输出文件路径"); return; }
+                var args = BuildEdlArgs("r", _lastPartName, outFile.Text?.Trim() ?? "");
+                _owner.Log($"edl r {_lastPartName} {outFile.Text} ...");
+                var (ok, o, e) = await DeviceService.RunAsync("edl", args, CancellationToken.None, 300000);
+                _owner.Log(ok ? $"读取完成:\n{o}" : $"读取失败:\n{e}");
+            };
+            Children.Add(read);
+            var write = new Button { Content = "写入选中分区（edl w）" };
+            write.Click += async (_, _) =>
+            {
+                if (string.IsNullOrEmpty(_lastPartName)) { _owner.Log("请先在列表选择分区"); return; }
+                if (string.IsNullOrWhiteSpace(imgFile.Text)) { _owner.Log("请填写镜像文件路径"); return; }
+                var args = BuildEdlArgs("w", _lastPartName, imgFile.Text?.Trim() ?? "");
+                _owner.Log($"edl w {_lastPartName} {imgFile.Text} ...");
+                var (ok, o, e) = await DeviceService.RunAsync("edl", args, CancellationToken.None, 300000);
+                _owner.Log(ok ? $"写入完成:\n{o}" : $"写入失败:\n{e}");
+            };
+            Children.Add(write);
+            var erase = new Button { Content = "擦除选中分区（edl e）" };
+            erase.Click += async (_, _) =>
+            {
+                if (string.IsNullOrEmpty(_lastPartName)) { _owner.Log("请先在列表选择分区"); return; }
+                var args = BuildEdlArgs("e", _lastPartName);
+                _owner.Log($"edl e {_lastPartName} ...");
+                var (ok, o, e) = await DeviceService.RunAsync("edl", args, CancellationToken.None, 120000);
+                _owner.Log(ok ? $"擦除完成:\n{o}" : $"擦除失败:\n{e}");
+            };
+            Children.Add(erase);
+            var reset = new Button { Content = "重启设备（edl reset）" };
+            reset.Click += async (_, _) =>
+            {
+                var args = BuildEdlArgs("reset");
+                _owner.Log("edl reset ...");
+                var (ok, o, e) = await DeviceService.RunAsync("edl", args, CancellationToken.None, 30000);
+                _owner.Log(ok ? "已重启" : $"重启失败: {e}");
+            };
             Children.Add(reset);
         }
 
-        private async Task LoadGpt()
+        private List<string> BuildEdlArgs(params string[] subArgs)
         {
-            try
-            {
-                var parts = await Task.Run(() => _edl.ReadGpt(m => _owner.Log(m)));
-                Dispatcher.UIThread.Post(() => _partList.ItemsSource = parts);
-            }
-            catch (Exception ex) { _owner.Log($"读取失败: {ex.Message}"); }
-        }
-
-        private async Task ReadSelected(string outFile)
-        {
-            if (_partList.SelectedItem is not PartitionInfo p) { _owner.Log("请先在列表选择分区"); return; }
-            if (string.IsNullOrWhiteSpace(outFile)) { _owner.Log("请填写输出文件路径"); return; }
-            try { await Task.Run(() => _edl.ReadPartition(p, outFile, m => _owner.Log(m))); }
-            catch (Exception ex) { _owner.Log($"读取失败: {ex.Message}"); }
-        }
-
-        private async Task WriteSelected(string imgFile)
-        {
-            if (_partList.SelectedItem is not PartitionInfo p) { _owner.Log("请先在列表选择分区"); return; }
-            if (string.IsNullOrWhiteSpace(imgFile)) { _owner.Log("请填写镜像文件路径"); return; }
-            try { await Task.Run(() => _edl.WritePartition(p, imgFile, m => _owner.Log(m))); }
-            catch (Exception ex) { _owner.Log($"写入失败: {ex.Message}"); }
-        }
-
-        private async Task EraseSelected()
-        {
-            if (_partList.SelectedItem is not PartitionInfo p) { _owner.Log("请先在列表选择分区"); return; }
-            try { await Task.Run(() => _edl.ErasePartition(p, m => _owner.Log(m))); }
-            catch (Exception ex) { _owner.Log($"擦除失败: {ex.Message}"); }
+            var args = new List<string>(subArgs);
+            var prog = _prog.Text?.Trim() ?? "";
+            if (prog.Length > 0) { args.Add($"--loader={prog}"); }
+            var port = _port.Text?.Trim() ?? "";
+            if (port.Length > 0) { args.Add($"--portname={port}"); }
+            return args;
         }
     }
 
@@ -641,14 +1022,10 @@ public partial class MainWindow : Window
             Children.Add(url); Children.Add(dir);
 
             var parts = new ListBox { Margin = new Thickness(0,4,0,4) };
-            parts.ItemTemplate = new FuncDataTemplate<VioletToolBox.Linux.Payload.Core.PartitionInfo>((p, _) => new TextBlock
-            {
-                FontFamily = new FontFamily("monospace"),
-                Text = p != null ? $"{p.Name,-18} {p.SizeReadable}" : "",
-            });
+            parts.ItemTemplate = new FuncDataTemplate<string>((d, _) => new TextBlock { Text = d, FontFamily = new FontFamily("monospace"), FontSize = 12 });
 
-            var dl = new Button { Content = "下载并解包" };
-            dl.Click += (_, _) => _ = DownloadAndParse(owner, url.Text, dir.Text, parts);
+            var dl = new Button { Content = "下载并解包（payload-dumper-go）" };
+            dl.Click += (_, _) => _ = DownloadAndParse(owner, url.Text ?? "", dir.Text ?? "", parts);
             Children.Add(dl);
 
             Children.Add(new TextBlock { Text = "分区列表：" });
@@ -659,10 +1036,10 @@ public partial class MainWindow : Window
             var flash = new Button { Content = "fastboot 刷写选中分区" };
             flash.Click += async (_, _) =>
             {
-                if (parts.SelectedItem is not VioletToolBox.Linux.Payload.Core.PartitionInfo pi) { owner.Log("请先选择分区"); return; }
+                if (parts.SelectedItem is not string partName) { owner.Log("请先选择分区"); return; }
                 if (string.IsNullOrWhiteSpace(img.Text)) { owner.Log("请填写镜像路径"); return; }
-                owner.Log($"fastboot flash {pi.Name} {img.Text} ...");
-                var (ok, o, e) = await DeviceService.FlashAsync(pi.Name, img.Text);
+                owner.Log($"fastboot flash {partName} {img.Text} ...");
+                var (ok, o, e) = await DeviceService.FlashAsync(partName, img.Text);
                 owner.Log(ok ? $"刷写成功:\n{o}" : $"刷写失败:\n{o}\n{e}");
             };
             Children.Add(flash);
@@ -677,14 +1054,15 @@ public partial class MainWindow : Window
                 var outFile = Path.Combine(dir, Path.GetFileName(url) ?? "ota.zip");
                 owner.Log($"aria2c 下载 {url} ...");
                 await RunAria2(owner, url, outFile);
-                owner.Log("解析 payload ...");
-                using var cts = new CancellationTokenSource(60000);
-                var src = await PayloadProcessing.OpenSourceAsync(outFile, cts.Token);
-                var (reader, size) = await PayloadProcessing.OpenPayloadReaderAsync(src, cts.Token);
-                var ctx = await PayloadProcessing.ReadManifestAsync(reader, cts.Token);
-                var list = PayloadProcessing.GetPartitions(ctx);
-                Dispatcher.UIThread.Post(() => parts.ItemsSource = list);
-                owner.Log($"payload {size} 字节，分区 {list.Count} 个");
+                owner.Log("payload-dumper-go 解包 ...");
+                var extractDir = Path.Combine(dir, "extracted");
+                Directory.CreateDirectory(extractDir);
+                var (ok, o, e) = await DeviceService.RunAsync("payload-dumper-go", new[] { "-o", extractDir, outFile }, CancellationToken.None, 600000);
+                if (!ok) { owner.Log($"解包失败: {e}"); return; }
+                // 列出解包后的分区镜像
+                var imgs = Directory.GetFiles(extractDir, "*.img").Select(f => Path.GetFileNameWithoutExtension(f)).ToList();
+                Dispatcher.UIThread.Post(() => parts.ItemsSource = imgs);
+                owner.Log($"解包完成，{imgs.Count} 个分区镜像");
             }
             catch (Exception ex) { owner.Log($"失败: {ex.Message}"); }
         }
@@ -697,6 +1075,7 @@ public partial class MainWindow : Window
                 RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
             };
             psi.ArgumentList.Add("-x16"); psi.ArgumentList.Add("-c");
+            psi.ArgumentList.Add("-d"); psi.ArgumentList.Add(Path.GetDirectoryName(outFile) ?? ".");
             psi.ArgumentList.Add("-o"); psi.ArgumentList.Add(Path.GetFileName(outFile));
             psi.ArgumentList.Add(url);
             using var p = System.Diagnostics.Process.Start(psi);
@@ -722,7 +1101,7 @@ public partial class MainWindow : Window
             {
                 if (string.IsNullOrWhiteSpace(url.Text) || string.IsNullOrWhiteSpace(dir.Text)) { owner.Log("请填写 URL 与目录"); return; }
                 owner.Log($"aria2c 下载 {url.Text}");
-                _ = RunAria2Rom(owner, url.Text, dir.Text);
+                _ = RunAria2Rom(owner, url.Text ?? "", dir.Text ?? "");
             };
             Children.Add(dl);
         }

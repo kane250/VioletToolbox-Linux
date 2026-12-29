@@ -1,0 +1,34 @@
+# 变更记录
+
+## v2.2.0（2026-12-29）
+
+### 投屏鼠标控制（本轮重点）
+- 确认 scrcpy uhid 模式经内核虚拟输入设备注入，绕开 MIUI「USB 调试（安全设置）」的 INJECT_EVENTS 限制
+- 投屏窗口自动 `--always-on-top` 置顶（根因：窗口被遮挡时点击落空，控制看似失效）
+- 鼠标/键盘控制模式下拉框（sdk/uhid/disabled），显式传 `--mouse` / `--keyboard`
+- 操作说明：左键=触摸、拖动=滑动、右键=返回、中键=Home、滚轮=滑动
+
+### 上游功能对齐（对照 Smart-Paocai/VioletToolBox 逐项补齐）
+- 设备连接：5 种快捷重启、无线调试（tcpip/connect/disconnect）
+- 基本刷入：解锁/回锁 Bootloader、FRP 擦除、槽位管理（查询/设 A/B）
+- 应用管理：冻结/解冻、冻结列表、提取 APK、列表点击填包名
+- 文件传输：批量安装 APK、读取内部存储
+- 模块专区：Root 管理器自动识别（Magisk/KernelSU/APatch）
+- 可视刷写：ADB 模式分区表（Root）
+
+### 稳定性
+- 全代码 23 处 `.Text.Trim()` → `.Text?.Trim() ?? ""`（TextBox.Text 为 null 时 NullReferenceException 根治，投屏闪退真根因）
+- AvbPage Grid → StackPanel 表单布局（界面重叠根治）
+- 16 页全部 StackPanel 布局，Grid 重叠问题清零
+- scrcpy 启动改 setsid nohup 脱离会话（输出落盘诊断）
+
+## v2.0.0
+
+### Linux 原生工具全面替代
+- AVB 签名/分析：NativeAvbRebuilder（C#）→ avbtool 原生 CLI
+- Payload 解包：PayloadProcessing（C#）→ payload-dumper-go
+- EDL 9008：SharpEDL（C#）→ edl（bkerler）原生 CLI（含 Python 3.12 ModuleType 兼容补丁）
+- 设备操作/投屏/下载：adb / fastboot / scrcpy / aria2（原本即原生）
+
+## v1.x（移植初期）
+- Avalonia UI 16 页骨架、逻辑层迁移、pacman 打包、回归测试体系（48 项）

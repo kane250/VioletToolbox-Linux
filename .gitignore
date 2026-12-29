@@ -1,18 +1,10 @@
-# .NET build artifacts
-[Bb]in/
-[Oo]bj/
-
-# Publish output (regenerable via dotnet publish)
+# 构建产物
 publish/
+pkg-build/
+bin/
+obj/
+*.pkg.tar.zst
 
-# IDE / OS
-.vs/
-.vscode/
-.idea/
-*.user
-*.suo
-[REMOVED_DS_STORE]
+# 系统
+.DS_Store
 Thumbs.db
-
-# Local runtime config
-*.log

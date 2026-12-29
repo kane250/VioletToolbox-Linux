@@ -30,9 +30,7 @@
       </ListBox>
 
       <ScrollViewer Grid.Column="1" Padding="16,12">
-        <ContentControl x:Name="PageHost">
-          <TextBlock Text="选择左侧功能" Foreground="#888"/>
-        </ContentControl>
+        <Grid x:Name="PageHost"/>
       </ScrollViewer>
     </Grid>
 
