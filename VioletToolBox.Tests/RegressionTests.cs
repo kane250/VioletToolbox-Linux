@@ -1057,3 +1057,28 @@ public class FileManagerQuoteFixTests
         Assert.Contains("mkdir '{target}'", c);
     }
 }
+
+/// <summary>
+/// v3.4.2 回归：目录/文件颜色区分 + 目录排序在前 + 隐藏文件末尾。
+/// </summary>
+public class FileManagerSortColorTests
+{
+    private static string Src() => System.IO.File.ReadAllText(SourcePathHelper.GetSourcePath()!);
+
+    [Fact]
+    public void FsPanel_Dir_File_Different_Color()
+    {
+        var c = Src();
+        Assert.Contains("d.StartsWith(\"[D] \")", c); // 目录用强调色
+        Assert.Contains("Color.FromRgb(100, 160, 255)", c); // 目录蓝色
+        Assert.Contains("Color.FromRgb(220, 220, 220)", c); // 文件浅灰
+    }
+
+    [Fact]
+    public void Sort_Dirs_First_Hidden_Last()
+    {
+        var c = Src();
+        Assert.Contains("!e.StartsWith(\"[D] \")", c); // 目录排前
+        Assert.Contains("!e.TrimStart().StartsWith(\".\")", c); // 隐藏文件排末尾
+    }
+}

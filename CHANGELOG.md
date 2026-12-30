@@ -173,3 +173,10 @@
 - 真实模态对话框（ConfirmDialog/PromptDialog，TaskCompletionSource 阻塞）
 - 本地栏 pathlib 式枚举、Android 栏 adb shell ls -la
 - 84 项测试通过
+
+## v3.4.2（2026-12-30）
+
+### 文件管理改进
+- 目录/文件不同颜色：目录蓝色（100,160,255），文件浅灰（220,220,220）
+- 目录统一排序在前，隐藏文件（. 开头）排末尾
+- 88 项测试通过

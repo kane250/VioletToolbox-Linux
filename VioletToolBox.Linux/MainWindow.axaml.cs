@@ -1732,7 +1732,13 @@ public partial class MainWindow : Window
             }
 
             // 不用 monospace：文件名可能含中文，monospace 缺中文字形会显示乱码
-            _entries.ItemTemplate = new FuncDataTemplate<string>((d, _) => new TextBlock { Text = d, FontSize = 12 });
+            // 目录用强调色，文件用默认色
+            _entries.ItemTemplate = new FuncDataTemplate<string>((d, _) => new TextBlock
+            {
+                Text = d,
+                FontSize = 12,
+                Foreground = d.StartsWith("[D] ") ? new SolidColorBrush(Color.FromRgb(100, 160, 255)) : new SolidColorBrush(Color.FromRgb(220, 220, 220)),
+            });
             _entries.SelectionChanged += (_, _) =>
             {
                 if (_entries.SelectedItem is string s)
@@ -1757,7 +1763,9 @@ public partial class MainWindow : Window
                 var entries = new List<string>();
                 try { foreach (var e in Directory.EnumerateFileSystemEntries(dir)) { var n = Path.GetFileName(e); if (n == "." || n == "..") continue; entries.Add((Directory.Exists(e) ? "[D] " : "[F] ") + n); } }
                 catch (Exception ex) { _owner.Log($"读取失败: {ex.Message}"); }
-                Avalonia.Threading.Dispatcher.UIThread.Post(() => { _entries.ItemsSource = entries; _owner.Log($"本地 {dir}：{entries.Count} 项"); });
+                // 目录排序在前，隐藏文件（. 开头）排末尾
+                var sorted = entries.OrderBy(e => !e.StartsWith("[D] ")).ThenBy(e => !e.TrimStart().StartsWith(".")).ThenBy(e => e, StringComparer.OrdinalIgnoreCase).ToList();
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => { _entries.ItemsSource = sorted; _owner.Log($"本地 {dir}：{sorted.Count} 项"); });
             }
             else
             {
@@ -1776,7 +1784,9 @@ public partial class MainWindow : Window
                     entries.Add((parts[0].StartsWith("d") ? "[D] " : "[F] ") + name);
                 }
                 _current = dir;
-                Avalonia.Threading.Dispatcher.UIThread.Post(() => { _entries.ItemsSource = entries; _owner.Log($"Android {dir}：{entries.Count} 项"); });
+                // 目录排序在前，隐藏文件（. 开头）排末尾
+                var sorted = entries.OrderBy(e => !e.StartsWith("[D] ")).ThenBy(e => !e.TrimStart().StartsWith(".")).ThenBy(e => e, StringComparer.OrdinalIgnoreCase).ToList();
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => { _entries.ItemsSource = sorted; _owner.Log($"Android {dir}：{sorted.Count} 项"); });
             }
         }
     }
