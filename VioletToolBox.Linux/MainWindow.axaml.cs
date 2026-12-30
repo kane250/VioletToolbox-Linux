@@ -1723,24 +1723,16 @@ public partial class MainWindow : Window
                 FontSize = 12,
                 Foreground = d.StartsWith("[D] ") ? new SolidColorBrush(Color.FromRgb(100, 160, 255)) : new SolidColorBrush(Color.FromRgb(220, 220, 220)),
             });
+            // 合并：设置选中路径 + 单击目录即进入（移除双击事件防滚动闪退）
             _entries.SelectionChanged += (_, _) =>
             {
                 if (_entries.SelectedItem is string s)
                 {
                     var t = s.Trim();
                     _selected = _current.EndsWith("/") ? _current + t : _current + "/" + t;
-                }
-            };
-            // 双击目录进入（Norton/Total Commander 风格）—— 滚动惯性不触发
-            var lastTap = DateTime.Now;
-            _entries.DoubleTapped += (_, _) =>
-            {
-                if (_entries.SelectedItem is string s && s.StartsWith("[D] "))
-                {
-                    // 滚动惯性中误触发的双击忽略（两次点击间隔 < 300ms 视为惯性）
-                    if ((DateTime.Now - lastTap).TotalMilliseconds < 300) return;
-                    lastTap = DateTime.Now;
-                    Navigate(_current.EndsWith("/") ? _current + s.Substring(4) : _current + "/" + s.Substring(4));
+                    // 单击目录即进入（ItemsSource 重设时 SelectedItem=null 不触发）
+                    if (s.StartsWith("[D] "))
+                        Navigate(_current.EndsWith("/") ? _current + s.Substring(4) : _current + "/" + s.Substring(4));
                 }
             };
             // 右键菜单（Norton/Total Commander 风格）—— Avalonia ContextMenu 自动右键弹出
@@ -1784,7 +1776,7 @@ public partial class MainWindow : Window
                 catch (Exception ex) { _owner.Log($"读取失败: {ex.Message}"); }
                 // 目录排序在前，隐藏文件（. 开头）排末尾
                 var sorted = entries.OrderBy(e => !e.StartsWith("[D] ")).ThenBy(e => !e.TrimStart().StartsWith(".")).ThenBy(e => e, StringComparer.OrdinalIgnoreCase).ToList();
-                Avalonia.Threading.Dispatcher.UIThread.Post(() => { _entries.ItemsSource = sorted; _owner.Log($"本地 {dir}：{sorted.Count} 项"); });
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => { try { _entries.ItemsSource = sorted; _owner.Log($"本地 {dir}：{sorted.Count} 项"); } catch { } });
             }
             else
             {
@@ -1807,7 +1799,7 @@ public partial class MainWindow : Window
                 _current = dir;
                 // 目录排序在前，隐藏文件（. 开头）排末尾
                 var sorted = entries.OrderBy(e => !e.StartsWith("[D] ")).ThenBy(e => !e.TrimStart().StartsWith(".")).ThenBy(e => e, StringComparer.OrdinalIgnoreCase).ToList();
-                Avalonia.Threading.Dispatcher.UIThread.Post(() => { _entries.ItemsSource = sorted; _owner.Log($"Android {dir}：{sorted.Count} 项"); });
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => { try { _entries.ItemsSource = sorted; _owner.Log($"Android {dir}：{sorted.Count} 项"); } catch { } });
             }
             }
             catch (Exception ex) { _owner.Log($"导航异常: {ex.Message}"); }

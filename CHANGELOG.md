@@ -196,3 +196,10 @@
 - 双击目录进入（Norton/Total Commander 风格，单击仅选中）
 - /sdcard 符号链接修复确认（ls -la 带尾斜杠）
 - 91 项测试通过
+
+## v3.7.0（2026-12-30）
+
+### 滚动闪退根治
+- **根因**：DoubleTapped 在滚动惯性中触发 → Navigate → Dispatcher.UIThread.Post 中 _entries 已释放 → 未捕获异常崩溃
+- **修复**：移除 DoubleTapped，改为 SelectionChanged 单击目录即进入；Post lambda 加 try-catch 兜底
+- 99 项测试通过

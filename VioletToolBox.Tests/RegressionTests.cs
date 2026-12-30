@@ -1108,11 +1108,11 @@ public class NortonCommanderTests
     }
 
     [Fact]
-    public void DoubleClick_Enter_Directory()
+    public void SelectionChanged_Enter_Directory()
     {
         var c = Src();
-        Assert.Contains("DoubleTapped", c);
-        Assert.Contains("[D] ", c); // 目录双击进入
+        Assert.Contains("StartsWith(\"[D] \")", c); // 单击目录进入
+        Assert.DoesNotContain("DoubleTapped", c);
     }
 }
 
@@ -1163,10 +1163,11 @@ public class ScrollLayoutTests
     }
 
     [Fact]
-    public void DoubleTapped_Inertia_Filter()
+    public void No_DoubleTapped_Use_SelectionChanged()
     {
         var c = Src();
-        Assert.Contains("TotalMilliseconds < 300", c); // 滚动惯性过滤
+        Assert.DoesNotContain("DoubleTapped", c); // 移除 DoubleTapped 防闪退
+        Assert.Contains("StartsWith(\"[D] \")", c); // SelectionChanged 单击目录进入
     }
 
     [Fact]
