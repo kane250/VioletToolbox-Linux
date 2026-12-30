@@ -16,24 +16,24 @@
 
 | 页面 | 实现（Linux 原生） |
 |---|---|
-| 主页 | adb/fastboot 环境检测 |
-| 设备连接 | 设备列表 + 5 种快捷重启（系统/Recovery/Fastboot/EDL/Sideload）+ 无线调试（tcpip/connect/disconnect）+ 槽位 |
-| 投屏 | scrcpy 封装：鼠标/键盘控制模式（sdk/uhid/disabled）+ 码率/尺寸/帧率/标题 + **自动置顶** |
+| 主页/连接 | adb/fastboot 自动检测 + 设备信息（getprop 10 项）+ 快捷重启 5 种 + 无线调试 |
+| 投屏/远控 | scrcpy：uhid 鼠标控制（MIUI 兼容）+ 码率/尺寸/帧率/标题 + 自动置顶 |
 | 基本刷入 | fastboot flash/erase + 解锁/回锁 Bootloader + FRP 擦除 + 槽位管理 |
 | 可视刷写 | fastboot getvar all + ADB 分区表（Root） |
 | 欧加线刷 | 完整移植：全量包解包（移植 PayloadProcessing）+ 售后散包解析 + 批量刷写（普通/AB通刷/仅FBD/修复Super） |
-| EDL 刷写 | edl（bkerler）原生 CLI：printgpt/r/w/e/reset |
-| 降级助手 | DowngradeTool 逻辑层（降级包解析待联网） |
+| EDL刷写 | edl（bkerler）原生 CLI：printgpt/r/w/e/reset |
+| Super工具 | OFP/OPS 解包、散包 Super 合并、super.img 制作、OCDT 分析、Super 修复 |
+| 降级助手 | DowngradeTool 逻辑层 + 设备检测（完整降级需手机 App 配合） |
 | 模块专区 | Root 管理器自动识别（Magisk/KernelSU/APatch）+ adb push + magisk --install-module |
-| 断点续传 | aria2c 16 线程断点续传 |
-| 文件传输 | adb push/pull + 批量安装 APK + 读取内部存储 |
-| 脱机修补 | avbtool 原生 CLI：info_image 分析 + AOSP 链式签名（boot/recovery/vbmeta） |
 | 应用管理 | pm list / 冻结 / 解冻 / 提取 APK / 卸载 / 清数据 |
+| 文件传输 | adb push/pull + 批量安装 APK + 读取内部存储 |
+| 文件管理 | adb 浏览设备目录、进入子目录、推送/拉取 |
 | Payload | payload-dumper-go：-l 列分区 / -o 解包 |
 | 备份助手 | adb pull 目录备份 |
-| ROM 专区 | 完整移植：官方目录 API 级联（包类型/品牌/系列/设备/版本）+ 多线路链接 + aria2c 断点续传 |
-| Super工具 | OFP/OPS 解包、散包 Super 合并、super.img 制作 |
+| 断点续传 | aria2c 16 线程断点续传 |
+| ROM专区 | 完整移植：官方目录 API 级联（包类型/品牌/系列/设备/版本）+ 多线路链接 + aria2c 断点续传 |
 | 刷机资源 | 常用工具快捷下载（payload-dumper/scrcpy/avbtool/edl） |
+| 脱机修补 | avbtool 原生 CLI：info_image 分析 + AOSP 链式签名（boot/recovery/vbmeta） |
 
 ## 构建与安装
 

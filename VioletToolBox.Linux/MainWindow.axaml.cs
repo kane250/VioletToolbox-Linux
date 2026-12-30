@@ -25,9 +25,9 @@ public partial class MainWindow : Window
     private static readonly string[] Pages =
     {
         "主页/连接", "投屏/远控", "基本刷入", "可视刷写",
-        "欧加线刷", "EDL刷写", "Super工具", "降级助手", "模块专区", "断点续传",
-        "文件传输", "脱机修补", "应用管理", "Payload", "备份助手", "ROM专区",
-        "刷机资源", "文件管理",
+        "欧加线刷", "EDL刷写", "Super工具", "降级助手",
+        "模块专区", "应用管理", "文件传输", "文件管理", "Payload", "备份助手",
+        "断点续传", "ROM专区", "刷机资源", "脱机修补",
     };
 
 
@@ -112,15 +112,15 @@ public partial class MainWindow : Window
             6 => new SuperToolsPage(this),
             7 => new DowngradePage(this),
             8 => new ModulePage(this),
-            9 => new ResumePage(this),
+            9 => new AppMgmtPage(this),
             10 => new TransferPage(this),
-            11 => new AvbPage(this),
-            12 => new AppMgmtPage(this),
-            13 => new PayloadPage(this),
-            14 => new BackupPage(this),
+            11 => new FileManagerPage(this),
+            12 => new PayloadPage(this),
+            13 => new BackupPage(this),
+            14 => new ResumePage(this),
             15 => new RomPage(this),
             16 => new ResourcePage(this),
-            17 => new FileManagerPage(this),
+            17 => new AvbPage(this),
             _ => new TextBlock { Text = "未知页面" },
         });
     }
@@ -298,7 +298,7 @@ public partial class MainWindow : Window
         public ScreenPage(MainWindow owner)
         {
             Spacing = 8;
-            Children.Add(new TextBlock { Text = "投屏（scrcpy 封装）", FontSize = 16, FontWeight = FontWeight.SemiBold });
+            Children.Add(new TextBlock { Text = "投屏/远控（scrcpy）", FontSize = 16, FontWeight = FontWeight.SemiBold });
             Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "依赖 scrcpy：sudo pacman -S scrcpy。启动后弹出独立投屏窗口。" });
             var serial = new TextBox { Watermark = "设备序列号（留空=自动）" };
             var bitrate = new TextBox { Watermark = "码率 kbps，如 2000（留空=默认）" };
@@ -635,6 +635,7 @@ public partial class MainWindow : Window
         {
             Spacing = 8;
             Children.Add(new TextBlock { Text = "文件传输（adb push / pull）", FontSize = 16, FontWeight = FontWeight.SemiBold });
+            Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Hint: 单文件快捷推送/拉取、批量装 APK；浏览设备目录请用「文件管理」页。", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#888888")) });
             var local = new TextBox { Watermark = "本地文件路径" };
             var remote = new TextBox { Watermark = "设备端路径 /sdcard/xxx" };
             Children.Add(local); Children.Add(remote);
