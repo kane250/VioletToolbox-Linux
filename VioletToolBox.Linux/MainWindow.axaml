@@ -29,9 +29,7 @@
         </ListBox.ItemTemplate>
       </ListBox>
 
-      <ScrollViewer Grid.Column="1" Padding="16,12">
-        <Grid x:Name="PageHost"/>
-      </ScrollViewer>
+      <Grid Grid.Column="1" x:Name="PageHost" Margin="16,12"/>
     </Grid>
 
   </Grid>

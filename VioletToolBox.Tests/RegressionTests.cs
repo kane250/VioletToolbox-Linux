@@ -1124,10 +1124,10 @@ public class DualScrollFixTests
     private static string Src() => System.IO.File.ReadAllText(SourcePathHelper.GetSourcePath()!);
 
     [Fact]
-    public void Dual_Grid_Fixed_Height()
+    public void Dual_Grid_Stretch_Fills()
     {
         var c = Src();
-        Assert.Contains("Height = 420", c); // 固定高度不超出外层 ScrollViewer
+        Assert.Contains("VerticalAlignment = VerticalAlignment.Stretch", c); // 填满内容区
     }
 
     [Fact]
@@ -1135,5 +1135,45 @@ public class DualScrollFixTests
     {
         var c = Src();
         Assert.Contains("导航异常", c); // try-catch 防闪退
+    }
+}
+
+/// <summary>
+/// v3.6.0 回归：外层 ScrollViewer 移除 + 双栏 Stretch 填满 + DoubleTapped 滚动惯性过滤。
+/// </summary>
+public class ScrollLayoutTests
+{
+    private static string Src() => System.IO.File.ReadAllText(SourcePathHelper.GetSourcePath()!);
+
+    [Fact]
+    public void Xaml_No_Outer_ScrollViewer()
+    {
+        var xaml = System.IO.File.ReadAllText(System.IO.Path.Combine(
+            SourcePathHelper.GetSourcePath()!.Replace("/VioletToolBox.Linux/MainWindow.axaml.cs", ""),
+            "VioletToolBox.Linux", "MainWindow.axaml"));
+        Assert.DoesNotContain("<ScrollViewer", xaml); // 外层 ScrollViewer 已移除
+    }
+
+    [Fact]
+    public void Dual_Grid_Stretch_Not_FixedHeight()
+    {
+        var c = Src();
+        Assert.Contains("VerticalAlignment = VerticalAlignment.Stretch", c); // 填满
+        Assert.DoesNotContain("Height = 420", c); // 固定高度已移除
+    }
+
+    [Fact]
+    public void DoubleTapped_Inertia_Filter()
+    {
+        var c = Src();
+        Assert.Contains("TotalMilliseconds < 300", c); // 滚动惯性过滤
+    }
+
+    [Fact]
+    public void ShowPage_NonFM_Wrapped_In_ScrollViewer()
+    {
+        var c = Src();
+        Assert.Contains("if (idx != 4)", c); // 文件管理不包外层
+        Assert.Contains("new ScrollViewer { Content = page }", c); // 其他页包 ScrollViewer
     }
 }

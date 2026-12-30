@@ -98,17 +98,22 @@ public partial class MainWindow : Window
     private void ShowPage(int idx)
     {
         PageHost.Children.Clear();
-        PageHost.Children.Add(idx switch
+        Control page = idx switch
         {
             0 => new PhoneConnectionPage(this),
             1 => new FlashAssistantPage(this),
             2 => new RomAssistantPage(this),
             3 => new ModuleAppPage(this),
-            4 => new FileManagerPage(this),
+            4 => new FileManagerPage(this), // 文件管理：双栏填满内容区，各栏独立滚动（不包外层 ScrollViewer）
             5 => new ResumePage(this),
             6 => new HelpInfoPage(this),
             _ => new TextBlock { Text = "未知页面" },
-        });
+        };
+        // 非文件管理页：包 ScrollViewer 内部滚动（外层已移除）
+        if (idx != 4)
+            PageHost.Children.Add(new ScrollViewer { Content = page });
+        else
+            PageHost.Children.Add(page);
     }
 
     /// <summary>日志 TextBox（由帮助信息页的「日志」tab 创建）。</summary>
@@ -1641,7 +1646,7 @@ public partial class MainWindow : Window
             // 双栏对称：各栏独立 ScrollViewer，高度撑满
             var leftScroll = new ScrollViewer { Content = _local };
             var rightScroll = new ScrollViewer { Content = _android };
-            var dual = new Grid { ColumnDefinitions = new ColumnDefinitions("*,2,*"), Height = 420 };
+            var dual = new Grid { ColumnDefinitions = new ColumnDefinitions("*,2,*"), VerticalAlignment = VerticalAlignment.Stretch };
             dual.Children.Add(leftScroll); Grid.SetColumn(leftScroll, 0);
             dual.Children.Add(new Border { Background = new SolidColorBrush(Color.FromRgb(80, 80, 80)) }); Grid.SetColumn(dual.Children[dual.Children.Count-1], 1);
             dual.Children.Add(rightScroll); Grid.SetColumn(rightScroll, 2);
@@ -1724,11 +1729,17 @@ public partial class MainWindow : Window
                     _selected = _current.EndsWith("/") ? _current + t : _current + "/" + t;
                 }
             };
-            // 双击目录进入（Norton/Total Commander 风格）
+            // 双击目录进入（Norton/Total Commander 风格）—— 滚动惯性不触发
+            var lastTap = DateTime.Now;
             _entries.DoubleTapped += (_, _) =>
             {
                 if (_entries.SelectedItem is string s && s.StartsWith("[D] "))
+                {
+                    // 滚动惯性中误触发的双击忽略（两次点击间隔 < 300ms 视为惯性）
+                    if ((DateTime.Now - lastTap).TotalMilliseconds < 300) return;
+                    lastTap = DateTime.Now;
                     Navigate(_current.EndsWith("/") ? _current + s.Substring(4) : _current + "/" + s.Substring(4));
+                }
             };
             // 右键菜单（Norton/Total Commander 风格）—— Avalonia ContextMenu 自动右键弹出
             _entries.ContextMenu = BuildContextMenu();
