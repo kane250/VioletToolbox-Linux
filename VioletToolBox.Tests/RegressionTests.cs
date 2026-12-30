@@ -370,8 +370,8 @@ public class UpstreamFeatureTests
         Assert.Contains("class FsPanel", c); // 双栏面板
         Assert.Contains("_local = new FsPanel", c); // 本地栏
         Assert.Contains("_android = new FsPanel", c); // Android 栏
-        Assert.Contains("上传（本地→Android）", c); // 上传
-        Assert.Contains("下载（Android→本地）", c); // 下载
+        Assert.Contains("→右栏（推送）", c); // 跨栏推送
+        Assert.Contains("←左栏（拉取）", c); // 跨栏拉取
         Assert.Contains("删除", c); // 删除（二次确认）
         Assert.Contains("ConfirmDialog", c);
         Assert.Contains("快速目录", c); // Android 快速目录
@@ -1051,7 +1051,7 @@ public class FileManagerQuoteFixTests
     {
         // adb shell 双引号被设备 shell 拆分 → 路径含空格失败；单引号正确
         var c = Src();
-        Assert.Contains("ls -la '{dir}'", c);
+        Assert.Contains("ls -la '{listPath}'", c);
         Assert.Contains("rm -rf '{src}'", c);
         Assert.Contains("mv '{src}' '{target}'", c);
         Assert.Contains("mkdir '{target}'", c);
@@ -1080,5 +1080,38 @@ public class FileManagerSortColorTests
         var c = Src();
         Assert.Contains("!e.StartsWith(\"[D] \")", c); // 目录排前
         Assert.Contains("!e.TrimStart().StartsWith(\".\")", c); // 隐藏文件排末尾
+    }
+}
+
+/// <summary>
+/// v3.5.0 回归：Norton/Total Commander 交互（跨栏操作+右键菜单+双击进入）。
+/// </summary>
+public class NortonCommanderTests
+{
+    private static string Src() => System.IO.File.ReadAllText(SourcePathHelper.GetSourcePath()!);
+
+    [Fact]
+    public void CrossPanel_Norton_Style_Names()
+    {
+        var c = Src();
+        Assert.Contains("→右栏（推送）", c);
+        Assert.Contains("←左栏（拉取）", c);
+    }
+
+    [Fact]
+    public void RightClick_ContextMenu()
+    {
+        var c = Src();
+        Assert.Contains("BuildContextMenu", c);
+        Assert.Contains("ContextMenu", c);
+        Assert.Contains("MenuItem", c);
+    }
+
+    [Fact]
+    public void DoubleClick_Enter_Directory()
+    {
+        var c = Src();
+        Assert.Contains("DoubleTapped", c);
+        Assert.Contains("[D] ", c); // 目录双击进入
     }
 }

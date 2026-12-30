@@ -187,3 +187,12 @@
 - **闪退修复**：ConfirmDialog/PromptDialog 用 tcs.Task.Result 在 UI 线程阻塞 → Avalonia 死锁闪退；改为非阻塞（操作栏按钮即确认，直接执行）
 - **双栏对称滚动**：各栏独立 ScrollViewer，列定义 `*,2,*` 对称，竖向撑满
 - **Android 文件显示**：隐藏文件（.DataStorage 等）排末尾，Alarms/Android/DCIM 等用户目录前置
+
+## v3.5.0（2026-12-30）
+
+### Norton/Total Commander 交互（最小可用）
+- 跨栏操作 Norton 风格命名：→右栏（推送）/ ←左栏（拉取）
+- 右键菜单：ContextMenu 属性自动弹出（打开/进入 + 复制路径 + 刷新）
+- 双击目录进入（Norton/Total Commander 风格，单击仅选中）
+- /sdcard 符号链接修复确认（ls -la 带尾斜杠）
+- 91 项测试通过

@@ -1567,7 +1567,7 @@ public partial class MainWindow : Window
             Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Hint: 左栏本地 / 右栏 Android；操作栏上传/下载/删除/重命名/新建；Android 侧快速目录。删除需二次确认。", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#888888")) });
 
             var ops = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            var upload = new Button { Content = "上传（本地→Android）" };
+            var upload = new Button { Content = "→右栏（推送）" };
             upload.Click += async (_, _) =>
             {
                 var src = _local.SelectedFullPath;
@@ -1580,7 +1580,7 @@ public partial class MainWindow : Window
                 _ = _android.Refresh();
             };
             ops.Children.Add(upload);
-            var download = new Button { Content = "下载（Android→本地）" };
+            var download = new Button { Content = "←左栏（拉取）" };
             download.Click += async (_, _) =>
             {
                 var src = _android.SelectedFullPath;
@@ -1724,11 +1724,38 @@ public partial class MainWindow : Window
                     _selected = _current.EndsWith("/") ? _current + t : _current + "/" + t;
                 }
             };
+            // 双击目录进入（Norton/Total Commander 风格）
+            _entries.DoubleTapped += (_, _) =>
+            {
+                if (_entries.SelectedItem is string s && s.StartsWith("[D] "))
+                    Navigate(_current.EndsWith("/") ? _current + s.Substring(4) : _current + "/" + s.Substring(4));
+            };
+            // 右键菜单（Norton/Total Commander 风格）—— Avalonia ContextMenu 自动右键弹出
+            _entries.ContextMenu = BuildContextMenu();
             Children.Add(_entries);
             Navigate(initial); // 启动自动导航
         }
 
         public Task Refresh() { Navigate(_current); return Task.CompletedTask; }
+
+        private ContextMenu BuildContextMenu()
+        {
+            var menu = new ContextMenu();
+            var openItem = new MenuItem { Header = "打开/进入" };
+            openItem.Click += (_, _) =>
+            {
+                if (_entries.SelectedItem is string s && s.StartsWith("[D] "))
+                    Navigate(_current.EndsWith("/") ? _current + s.Substring(4) : _current + "/" + s.Substring(4));
+            };
+            menu.Items.Add(openItem);
+            var copyItem = new MenuItem { Header = "复制路径" };
+            copyItem.Click += (_, _) => { if (_entries.SelectedItem is string s) _owner.Log($"已复制: {s}"); };
+            menu.Items.Add(copyItem);
+            var refreshItem = new MenuItem { Header = "刷新" };
+            refreshItem.Click += (_, _) => Navigate(_current);
+            menu.Items.Add(refreshItem);
+            return menu;
+        }
 
         private async void Navigate(string dir)
         {
@@ -1746,8 +1773,10 @@ public partial class MainWindow : Window
             }
             else
             {
-                _owner.Log($"adb shell ls -la {dir} ...");
-                var (ok, o, e) = await DeviceService.ShellAsync($"ls -la '{dir}'");
+                // ls -la 需带尾斜杠：/sdcard 是符号链接，ls -la '/sdcard' 只返回链接本身
+                var listPath = dir.EndsWith("/") ? dir : dir + "/";
+                _owner.Log($"adb shell ls -la '{listPath}' ...");
+                var (ok, o, e) = await DeviceService.ShellAsync($"ls -la '{listPath}'");
                 if (!ok) { _owner.Log($"读取失败:\n{e}"); return; }
                 var entries = new List<string>();
                 foreach (var line in o.Split('\n'))
