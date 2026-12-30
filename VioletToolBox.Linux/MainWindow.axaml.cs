@@ -295,8 +295,9 @@ public partial class MainWindow : Window
                 if (!string.IsNullOrEmpty(fps) && int.TryParse(fps, out _)) { args.Add("--max-fps"); args.Add(fps); }
                 if (!string.IsNullOrEmpty(t)) { args.Add("--window-title"); args.Add(t); }
                 // 鼠标/键盘模式：0=sdk 1=uhid 2=disabled
-                var mm = mouseMode.SelectedIndex == 1 ? "uhid" : mouseMode.SelectedIndex == 2 ? "disabled" : "sdk";
-                var km = kbdMode.SelectedIndex == 1 ? "uhid" : kbdMode.SelectedIndex == 2 ? "disabled" : "sdk";
+                // 选项顺序：0=uhid（推荐） 1=sdk 2=disabled —— 映射必须与列表顺序一致
+                var mm = mouseMode.SelectedIndex == 0 ? "uhid" : mouseMode.SelectedIndex == 1 ? "sdk" : "disabled";
+                var km = kbdMode.SelectedIndex == 0 ? "uhid" : kbdMode.SelectedIndex == 1 ? "sdk" : "disabled";
                 args.Add($"--mouse={mm}");
                 args.Add($"--keyboard={km}");
                 owner.Log($"启动 scrcpy {string.Join(" ", args)} ...");

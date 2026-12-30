@@ -47,3 +47,10 @@
 - 推送文件到当前目录（adb push）、拉取选中文件到本地（adb pull）
 - 修复 ls -la 解析列数 bug（9 列要求 → 8 列，名称从第 8 列起）
 - 52 项测试通过
+
+## v2.3.1（2026-12-29）
+
+### 投屏控制映射修复（真机定位）
+- **根因**：选项列表改为 uhid(0)/sdk(1)/disabled(2) 后，模式映射仍是旧逻辑（SelectedIndex==1→uhid），导致默认 uhid(0) 被映射成 sdk——已安装版实际启动 `--mouse=sdk`（被 MIUI 拦截），控制失效
+- 修复映射：`0→uhid 1→sdk 2→disabled`，与列表顺序一致
+- 真机验证：修复后按钮路径启动参数确认为 `--mouse=uhid --keyboard=uhid`
