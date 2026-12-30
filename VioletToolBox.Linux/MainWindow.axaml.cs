@@ -1608,7 +1608,7 @@ public partial class MainWindow : Window
                 }
                 else
                 {
-                    var (ok, o, e) = await DeviceService.ShellAsync($"rm -rf \"{src}\"");
+                    var (ok, o, e) = await DeviceService.ShellAsync($"rm -rf '{src}'");
                     _owner.Log(ok ? "已删除" : $"删除失败: {e}");
                     _ = _android.Refresh();
                 }
@@ -1623,7 +1623,7 @@ public partial class MainWindow : Window
                 if (string.IsNullOrWhiteSpace(newName)) return;
                 var dir = Path.GetDirectoryName(src) ?? "";
                 var target = dir.EndsWith("/") ? dir + newName : dir + "/" + newName;
-                _ = DeviceService.ShellAsync($"mv \"{src}\" \"{target}\"").ContinueWith(t => _owner.Log(t.Result.Item1 ? "重命名成功" : $"重命名失败: {t.Result.Item3}"));
+                _ = DeviceService.ShellAsync($"mv '{src}' '{target}'").ContinueWith(t => _owner.Log(t.Result.Item1 ? "重命名成功" : $"重命名失败: {t.Result.Item3}"));
                 _ = _android.Refresh();
             };
             ops.Children.Add(ren);
@@ -1633,7 +1633,7 @@ public partial class MainWindow : Window
                 var name = PromptDialog("目录名", _android.Current);
                 if (string.IsNullOrWhiteSpace(name)) return;
                 var target = _android.Current.EndsWith("/") ? _android.Current + name : _android.Current + "/" + name;
-                _ = DeviceService.ShellAsync($"mkdir \"{target}\"").ContinueWith(t => _owner.Log(t.Result.Item1 ? $"已创建 {target}" : $"创建失败: {t.Result.Item3}"));
+                _ = DeviceService.ShellAsync($"mkdir '{target}'").ContinueWith(t => _owner.Log(t.Result.Item1 ? $"已创建 {target}" : $"创建失败: {t.Result.Item3}"));
                 _ = _android.Refresh();
             };
             ops.Children.Add(mk);
@@ -1731,7 +1731,8 @@ public partial class MainWindow : Window
                 Children.Add(quick);
             }
 
-            _entries.ItemTemplate = new FuncDataTemplate<string>((d, _) => new TextBlock { Text = d, FontFamily = new FontFamily("monospace"), FontSize = 12 });
+            // 不用 monospace：文件名可能含中文，monospace 缺中文字形会显示乱码
+            _entries.ItemTemplate = new FuncDataTemplate<string>((d, _) => new TextBlock { Text = d, FontSize = 12 });
             _entries.SelectionChanged += (_, _) =>
             {
                 if (_entries.SelectedItem is string s)
@@ -1761,7 +1762,7 @@ public partial class MainWindow : Window
             else
             {
                 _owner.Log($"adb shell ls -la {dir} ...");
-                var (ok, o, e) = await DeviceService.ShellAsync($"ls -la {dir}");
+                var (ok, o, e) = await DeviceService.ShellAsync($"ls -la '{dir}'");
                 if (!ok) { _owner.Log($"读取失败:\n{e}"); return; }
                 var entries = new List<string>();
                 foreach (var line in o.Split('\n'))

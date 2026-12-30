@@ -1030,3 +1030,30 @@ public class TabContainerTests
 
 
 }
+
+/// <summary>
+/// v3.4.1 回归：文件名乱码（字体）+ 操作问题（shell 命令引号）修复。
+/// </summary>
+public class FileManagerQuoteFixTests
+{
+    private static string Src() => System.IO.File.ReadAllText(SourcePathHelper.GetSourcePath()!);
+
+    [Fact]
+    public void FsPanel_Not_Monospace()
+    {
+        // monospace 缺中文字形 → 文件名乱码
+        var c = Src();
+        Assert.DoesNotContain("FontFamily = new FontFamily(\"monospace\")", c.Split("class FsPanel")[1].Split("class SuperToolsPage")[0]);
+    }
+
+    [Fact]
+    public void Shell_Commands_Use_Single_Quotes()
+    {
+        // adb shell 双引号被设备 shell 拆分 → 路径含空格失败；单引号正确
+        var c = Src();
+        Assert.Contains("ls -la '{dir}'", c);
+        Assert.Contains("rm -rf '{src}'", c);
+        Assert.Contains("mv '{src}' '{target}'", c);
+        Assert.Contains("mkdir '{target}'", c);
+    }
+}
