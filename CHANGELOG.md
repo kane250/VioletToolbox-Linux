@@ -92,3 +92,12 @@
 - 停止功能：取消令牌，当前分区完成后终止
 - 移除 payload-dumper-go CLI 依赖，改用移植的 C# 逻辑层（与上游同源）
 - 72 项测试通过
+
+## v2.7.0（2026-12-30）
+
+### 缺失功能补齐 + 全应用 hint 提示
+- Super工具页新增：OCDT/OPS 分析（OnePlusOpsExtractor，逻辑层首次接入）、Super 修复（EmptySuperImageBuilder 空镜像构建）
+- 全应用 hint 提示：Super工具（lpmake/OCDT/Super修复三处 hint）、降级助手（降级流程说明）、模块专区（Root 检测提示）
+- 降级助手：初始化按钮改为真实检测设备序列号
+- 类可见性整理：OnePlusOpsExtractor → public + Extractors 命名空间；SuperRepair 保持 SuperFix.Core（MainWindow using SuperFix.Core）
+- 77 项测试通过

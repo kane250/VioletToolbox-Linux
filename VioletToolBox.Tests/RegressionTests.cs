@@ -894,3 +894,51 @@ public class OplusFlashTests
         Assert.Contains("private static string FormatSize(long bytes)", c);
     }
 }
+
+/// <summary>
+/// v2.7.0 回归：OCDT 分析 + Super 修复 + hint 提示。
+/// </summary>
+public class OplusFullPortTests
+{
+    private static string Src() => System.IO.File.ReadAllText(SourcePathHelper.GetSourcePath()!);
+
+    [Fact]
+    public void SuperTools_Has_Ocdt_Analysis()
+    {
+        var c = Src();
+        Assert.Contains("OnePlusOpsExtractor.ExtractAsync", c);
+        Assert.Contains("OCDT/OPS 分析", c);
+    }
+
+    [Fact]
+    public void SuperTools_Has_Super_Repair()
+    {
+        var c = Src();
+        Assert.Contains("EmptySuperImageBuilder.Generate", c);
+        Assert.Contains("SuperPackageAnalyzer.Analyze", c);
+        Assert.Contains("构建修复 super.img", c);
+    }
+
+    [Fact]
+    public void SuperTools_Has_Hints()
+    {
+        var c = Src();
+        Assert.Contains("Hint: 需 lpmake", c);
+        Assert.Contains("Hint: 分析 OPLUS", c);
+        Assert.Contains("Hint: 从 Super 包元数据", c);
+    }
+
+    [Fact]
+    public void Downgrade_Has_Hint()
+    {
+        var c = Src();
+        Assert.Contains("Hint: 降级流程", c);
+    }
+
+    [Fact]
+    public void Module_Has_Hint()
+    {
+        var c = Src();
+        Assert.Contains("Hint: 先点「检测 Root 管理器」", c);
+    }
+}

@@ -3,11 +3,11 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
 
-namespace VioletToolBox.Linux;
+namespace VioletToolBox.Linux.Extractors;
 
-internal sealed record OpsExtractProgress(double Percent, string Message);
+public sealed record OpsExtractProgress(double Percent, string Message);
 
-internal static class OnePlusOpsExtractor
+public static class OnePlusOpsExtractor
 {
     private const int SectorSize = 0x200;
     private const int CopyBufferSize = 2 * 1024 * 1024;

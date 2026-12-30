@@ -15,6 +15,7 @@ using Avalonia.VisualTree;
 using VioletToolBox.Linux.Device;
 using VioletToolBox.Linux.Payload.Core;
 using VioletToolBox.Linux.Extractors;
+using SuperFix.Core;
 using VioletToolBox.Linux.Rom;
 
 namespace VioletToolBox.Linux;
@@ -529,9 +530,15 @@ public partial class MainWindow : Window
         {
             Spacing = 8;
             Children.Add(new TextBlock { Text = "降级助手（OPPO/一加 OTA 降级）", FontSize = 16, FontWeight = FontWeight.SemiBold });
-            Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "逻辑层 DowngradeTool 已移植（OPFlashTool.Services.DowngradeTool）。完整降级需联网解析官方降级包目录，UI 待接入。" });
-            var btn = new Button { Content = "初始化降级工具" };
-            btn.Click += (_, _) => owner.Log("DowngradeTool 实例化成功，降级包解析待联网接入。");
+            Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "逻辑层 DowngradeTool 已移植。完整降级需手机端配合 App（socket 通信）+ 官方降级包目录解析。", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#888888")) });
+            Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Hint: 降级流程 = 连接手机 App → 获取设备 DUID → 查询官方降级包 → 下载降级包 → fastboot 刷写。需手机安装 OPLUS 官方 App（ColorOS/氧OS）。", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#888888")) });
+            var btn = new Button { Content = "初始化降级工具（检测设备）" };
+            btn.Click += async (_, _) =>
+            {
+                owner.Log("检测设备序列号 ...");
+                var (ok, o, e) = await DeviceService.RunAsync(DeviceService.AdbPath, new[] { "get-serialno" }, CancellationToken.None, 10000);
+                owner.Log(ok ? $"设备序列号: {o.Trim()}" : $"未检测到设备: {e}");
+            };
             Children.Add(btn);
         }
     }
@@ -543,6 +550,7 @@ public partial class MainWindow : Window
         {
             Spacing = 8;
             Children.Add(new TextBlock { Text = "模块专区（批量安装 Root 模块）", FontSize = 16, FontWeight = FontWeight.SemiBold });
+            Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Hint: 先点「检测 Root 管理器」确认设备 Root（Magisk/KernelSU/APatch）；再填模块 zip 路径推送安装。", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#888888")) });
             var mod = new TextBox { Watermark = "模块 zip 本地路径" };
             Children.Add(mod);
             var detect = new Button { Content = "检测 Root 管理器" };
@@ -1663,7 +1671,8 @@ public partial class MainWindow : Window
             Children.Add(mergeBtn);
 
             // Super 镜像制作（lpmake 封装）
-            Children.Add(new TextBlock { Text = "Super 镜像制作（SuperMaker）：" });
+            Children.Add(new TextBlock { Text = "Super 镜像制作（SuperMaker）：", FontWeight = FontWeight.SemiBold });
+            Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Hint: 需 lpmake（android-tools 自带）。JSON 为 super 分区定义；镜像根目录放各分区 img。", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#888888")) });
             var mkJson = new TextBox { Watermark = "super 定义 JSON 路径（分区布局）" };
             var mkOut = new TextBox { Watermark = "输出目录" };
             Children.Add(mkJson); Children.Add(mkOut);
@@ -1682,6 +1691,54 @@ public partial class MainWindow : Window
                 catch (Exception ex) { _owner.Log($"制作失败: {ex.Message}"); }
             };
             Children.Add(mkBtn);
+
+            // ── OCDT/OPS 分析（OnePlusOpsExtractor，上游 OPLUS OCDT 生成能力）──
+            Children.Add(new TextBlock { Text = "OCDT/OPS 分析（OnePlusOpsExtractor）：", FontWeight = FontWeight.SemiBold });
+            Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Hint: 分析 OPLUS 官方 OCDT/OPS 刷机文件提取内部分区信息。", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#888888")) });
+            var opsSrc = new TextBox { Watermark = "OCDT/OPS 文件路径" };
+            var opsOut = new TextBox { Watermark = "分析输出目录" };
+            Children.Add(opsSrc); Children.Add(opsOut);
+            var opsBtn = new Button { Content = "分析 OCDT/OPS" };
+            opsBtn.Click += async (_, _) =>
+            {
+                var src = opsSrc.Text?.Trim() ?? ""; var dst = opsOut.Text?.Trim() ?? "";
+                if (src.Length == 0 || dst.Length == 0) { _owner.Log("请填写 OCDT 文件路径与输出目录"); return; }
+                if (!File.Exists(src)) { _owner.Log($"文件不存在: {src}"); return; }
+                _owner.Log($"分析 {src} ...");
+                try
+                {
+                    var progress = new Progress<string>();
+                    progress.ProgressChanged += (_, m) => _owner.Log(m);
+                    await OnePlusOpsExtractor.ExtractAsync(src, dst, null, CancellationToken.None);
+                    _owner.Log($"分析完成 → {dst}");
+                }
+                catch (Exception ex) { _owner.Log($"分析失败: {ex.Message}"); }
+            };
+            Children.Add(opsBtn);
+
+            // ── Super 修复（空镜像构建 EmptySuperImageBuilder）──
+            Children.Add(new TextBlock { Text = "Super 修复（空镜像构建）：", FontWeight = FontWeight.SemiBold });
+            Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Hint: 从 Super 包元数据生成空白 super.img 修复真死 Super（无需真实分区数据）。", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#888888")) });
+            var spSrc = new TextBox { Watermark = "Super 包（zip/img，含 LP 元数据）" };
+            var spOut = new TextBox { Watermark = "输出 super.img 路径" };
+            Children.Add(spSrc); Children.Add(spOut);
+            var spBtn = new Button { Content = "构建修复 super.img" };
+            spBtn.Click += async (_, _) =>
+            {
+                var src = spSrc.Text?.Trim() ?? ""; var outPath = spOut.Text?.Trim() ?? "";
+                if (src.Length == 0 || outPath.Length == 0) { _owner.Log("请填写 Super 包路径与输出路径"); return; }
+                if (!File.Exists(src)) { _owner.Log($"文件不存在: {src}"); return; }
+                _owner.Log($"分析 Super 包 {src} ...");
+                try
+                {
+                    var analysis = SuperPackageAnalyzer.Analyze(src);
+                    if (analysis == null) { _owner.Log("分析失败（非 Super 包定义）"); return; }
+                    var result = EmptySuperImageBuilder.Generate(analysis, outPath);
+                    _owner.Log($"修复 super.img 构建完成 → {outPath}（{result.ImageSize} 字节, sha256={result.Sha256[..12]}…）");
+                }
+                catch (Exception ex) { _owner.Log($"构建失败: {ex.Message}"); }
+            };
+            Children.Add(spBtn);
         }
     }
 
