@@ -37,19 +37,16 @@ public partial class MainWindow : Window
         NavList.SelectedIndex = 0;
         ShowPage(0);
 
-
-
-        // --test-avb: 切到脱机修补页供截图检查
-        if (Environment.GetCommandLineArgs().Any(a => a == "--test-avb"))
+        // 启动即初始化日志目标：日志全程有记录（帮助信息页「日志」tab 显示）
+        LogTarget = new TextBox
         {
-            _ = Task.Run(async () =>
-            {
-                await Task.Delay(1000);
-                await Dispatcher.UIThread.InvokeAsync(() => { NavList.SelectedIndex = 11; });
-                await Task.Delay(30000);
-                Environment.Exit(0);
-            });
-        }
+            IsReadOnly = true,
+            FontFamily = new FontFamily("monospace"),
+            FontSize = 12,
+            TextWrapping = TextWrapping.NoWrap,
+        };
+
+
 
         // --test-scrcpy: 端到端测试——切到投屏页并真实触发「启动投屏」按钮（与用户点击同路径）
         if (Environment.GetCommandLineArgs().Any(a => a == "--test-scrcpy"))
@@ -163,6 +160,7 @@ public partial class MainWindow : Window
 
         public HelpInfoPage(MainWindow owner)
         {
+            MainWindow.LogTarget = _logBox; // 接管日志（本页日志 tab 显示）
             Children.Add(new TextBlock { Text = "帮助信息", FontSize = 16, FontWeight = FontWeight.SemiBold });
             var host = BuildTabs(new (string, Func<Control>)[]
             {
