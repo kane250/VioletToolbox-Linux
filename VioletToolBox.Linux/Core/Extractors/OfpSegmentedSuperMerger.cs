@@ -4,22 +4,22 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Microsoft.Win32.SafeHandles;
 
-namespace VioletToolBox.Linux;
+namespace VioletToolBox.Linux.Extractors;
 
-internal sealed record OfpSuperMergeProgress(double Percent, string? Message = null);
+public sealed record OfpSuperMergeProgress(double Percent, string? Message = null);
 
-internal sealed record OfpSuperMergeResult(
+public sealed record OfpSuperMergeResult(
     string OutputPath,
     int SegmentCount,
     long OutputLength,
     bool SourceIsSparse,
     bool OutputUsesNtfsSparse);
 
-internal sealed record OfpSuperVariant(
+public sealed record OfpSuperVariant(
     string DisplayName,
     IReadOnlyList<string> SegmentPaths);
 
-internal static class OfpSegmentedSuperMerger
+public static class OfpSegmentedSuperMerger
 {
     private const uint SparseMagic = 0xED26FF3A;
     private const ushort RawChunk = 0xCAC1;

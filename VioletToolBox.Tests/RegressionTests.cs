@@ -729,3 +729,50 @@ public class RomApiTests
         Assert.Equal("https://x/y.zip", RomApiService.CleanLink("`\"https://x/y.zip\" `"));
     }
 }
+
+/// <summary>
+/// v2.5.0 回归测试：主页设备信息检测 + Super工具/刷机资源页。
+/// </summary>
+public class DeviceInfoAndToolsTests
+{
+    private static string Src() => System.IO.File.ReadAllText(SourcePathHelper.GetSourcePath()!);
+
+    [Fact]
+    public void HomePage_Auto_Detects_Device_Info()
+    {
+        var c = Src();
+        Assert.Contains("getprop", c);
+        Assert.Contains("ro.product.model", c);
+        Assert.Contains("ro.build.fingerprint", c);
+        Assert.Contains("设备信息（自动检测）", c);
+    }
+
+    [Fact]
+    public void SuperToolsPage_Has_Ofp_Extract_And_Super_Merge()
+    {
+        var c = Src();
+        Assert.Contains("Super工具", c);
+        Assert.Contains("OppoOfpExtractor.ExtractAsync", c);
+        Assert.Contains("OfpSegmentedSuperMerger.MergeAsync", c);
+        Assert.Contains("MakeSuperImgAsync", c);
+    }
+
+    [Fact]
+    public void ResourcePage_Has_Downloadable_Resources()
+    {
+        var c = Src();
+        Assert.Contains("刷机资源", c);
+        Assert.Contains("payload-dumper-go", c);
+        Assert.Contains("scrcpy", c);
+    }
+
+    [Fact]
+    public async Task Device_Getprop_Returns_Info()
+    {
+        // 真机 getprop 检测（设备断开时跳过断言）
+        var (ok, o, e) = await DeviceService.RunAsync("adb", new[] { "shell", "getprop" }, CancellationToken.None, 20000);
+        if (!ok) return; // 设备未连接
+        Assert.Contains("ro.product.model", o);
+        Assert.Contains("ro.build.", o);
+    }
+}

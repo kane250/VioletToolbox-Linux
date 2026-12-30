@@ -11,11 +11,11 @@ using SharpCompress.Archives;
 using SharpCompress.Common;
 using SharpCompress.Readers;
 
-namespace VioletToolBox.Linux;
+namespace VioletToolBox.Linux.Extractors;
 
-internal sealed record OfpExtractProgress(double Percent, string Message);
+public sealed record OfpExtractProgress(double Percent, string Message);
 
-internal static class OppoOfpExtractor
+public static class OppoOfpExtractor
 {
     private const int CopyBufferSize = 2 * 1024 * 1024;
     private static readonly byte[] HeaderShuffleKey = Encoding.ASCII.GetBytes("geyixue");

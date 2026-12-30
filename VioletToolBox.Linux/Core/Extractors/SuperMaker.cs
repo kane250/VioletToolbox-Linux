@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 using System.Reflection;
 using System.Linq;
 
-namespace OPFlashTool.Services
+namespace VioletToolBox.Linux.Extractors
 {
     // [新增] 定义单个分区的刷写动作
     public class SuperFlashAction

@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -12,6 +13,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using VioletToolBox.Linux.Device;
+using VioletToolBox.Linux.Extractors;
 using VioletToolBox.Linux.Rom;
 
 namespace VioletToolBox.Linux;
@@ -21,9 +23,9 @@ public partial class MainWindow : Window
     private static readonly string[] Pages =
     {
         "主页/连接", "投屏/远控", "基本刷入", "可视刷写",
-        "欧加线刷", "EDL刷写", "降级助手", "模块专区", "断点续传",
+        "欧加线刷", "EDL刷写", "Super工具", "降级助手", "模块专区", "断点续传",
         "文件传输", "脱机修补", "应用管理", "Payload", "备份助手", "ROM专区",
-        "文件管理",
+        "刷机资源", "文件管理",
     };
 
 
@@ -105,16 +107,18 @@ public partial class MainWindow : Window
             3 => new GptPage(this),
             4 => new OplusFlashPage(this),
             5 => new EdlPage(this),
-            6 => new DowngradePage(this),
-            7 => new ModulePage(this),
-            8 => new ResumePage(this),
-            9 => new TransferPage(this),
-            10 => new AvbPage(this),
-            11 => new AppMgmtPage(this),
-            12 => new PayloadPage(this),
-            13 => new BackupPage(this),
-            14 => new RomPage(this),
-            15 => new FileManagerPage(this),
+            6 => new SuperToolsPage(this),
+            7 => new DowngradePage(this),
+            8 => new ModulePage(this),
+            9 => new ResumePage(this),
+            10 => new TransferPage(this),
+            11 => new AvbPage(this),
+            12 => new AppMgmtPage(this),
+            13 => new PayloadPage(this),
+            14 => new BackupPage(this),
+            15 => new RomPage(this),
+            16 => new ResourcePage(this),
+            17 => new FileManagerPage(this),
             _ => new TextBlock { Text = "未知页面" },
         });
     }
@@ -160,6 +164,9 @@ public partial class MainWindow : Window
             var list = new ListBox();
             list.ItemTemplate = new FuncDataTemplate<string>((d, _) => new TextBlock { Text = d, FontFamily = new FontFamily("monospace") });
             Children.Add(list);
+            var deviceInfo = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("monospace"), FontSize = 12, MinHeight = 130 };
+            Children.Add(new TextBlock { Text = "设备信息（自动检测）：", FontSize = 13, FontWeight = FontWeight.SemiBold });
+            Children.Add(deviceInfo);
             // 启动时自动加载设备列表（无需点击）
             _ = Task.Run(async () =>
             {
@@ -171,6 +178,36 @@ public partial class MainWindow : Window
                     list.ItemsSource = items;
                     owner.Log(devices.Count == 0 ? "未检测到设备（请确认 USB 调试已开启）" : $"启动检测到 {devices.Count} 台设备");
                 });
+                // 设备在线 → 自动设备信息检测
+                if (devices.Count > 0)
+                {
+                    _ = Task.Run(async () =>
+                    {
+                        var (ok, o, e) = await DeviceService.RunAsync(DeviceService.AdbPath,
+                            new[] { "shell", "getprop" }, CancellationToken.None, 30000);
+                        if (!ok) return;
+                        var info = new StringBuilder();
+                        string Prop(string key)
+                        {
+                            var line = o.Split('\n').FirstOrDefault(l => l.Trim().StartsWith(key + ":"));
+                            return line == null ? "未知" : line.Substring(key.Length + 1).Trim();
+                        }
+                        info.AppendLine($"型号:     {Prop("ro.product.model")}");
+                        info.AppendLine($"品牌:     {Prop("ro.product.brand")}");
+                        info.AppendLine($"设备代号: {Prop("ro.product.device")}");
+                        info.AppendLine($"厂商:     {Prop("ro.product.manufacturer")}");
+                        info.AppendLine($"安卓版本: {Prop("ro.build.version.release")}");
+                        info.AppendLine($"安全补丁: {Prop("ro.build.version.security_patch")}");
+                        info.AppendLine($"系统版本: {Prop("ro.build.display.id")}");
+                        info.AppendLine($"构建指纹: {Prop("ro.build.fingerprint")}");
+                        info.AppendLine($"内核版本: {Prop("ro.kernel.version")}({Prop("ro.build.version.incremental")})");
+                        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                        {
+                            deviceInfo.Text = info.ToString();
+                            owner.Log($"设备信息: {Prop("ro.product.brand")} {Prop("ro.product.model")} · Android {Prop("ro.build.version.release")} · {Prop("ro.build.display.id")}");
+                        });
+                    });
+                }
             });
             var refresh = new Button { Content = "刷新设备列表" };
             refresh.Click += async (_, _) =>
@@ -1370,6 +1407,133 @@ public partial class MainWindow : Window
                 _entries.ItemsSource = items;
                 _owner.Log($"已打开 {_current}，{items.Count} 项");
             });
+        }
+    }
+
+    // ───────────────────────── Super工具（OFP解包/Super合并/Super制作）─────────────────────────
+    private sealed class SuperToolsPage : StackPanel
+    {
+        private readonly MainWindow _owner;
+        public SuperToolsPage(MainWindow owner) { _owner = owner; Spacing = 8;
+            Children.Add(new TextBlock { Text = "Super工具（OFP解包 / Super合并 / Super制作）", FontSize = 16, FontWeight = FontWeight.SemiBold });
+
+            // OFP/OPS 解包
+            Children.Add(new TextBlock { Text = "OFP/OPS 解包（OppoOfpExtractor）：" });
+            var ofp = new TextBox { Watermark = "OFP/OPS 文件路径" };
+            var ofpOut = new TextBox { Watermark = "解包输出目录" };
+            Children.Add(ofp); Children.Add(ofpOut);
+            var exBtn = new Button { Content = "解包" };
+            exBtn.Click += async (_, _) =>
+            {
+                var src = ofp.Text?.Trim() ?? ""; var dst = ofpOut.Text?.Trim() ?? "";
+                if (src.Length == 0 || dst.Length == 0) { _owner.Log("请填写 OFP 路径与输出目录"); return; }
+                _owner.Log($"解包 {src} ...");
+                try
+                {
+                    var progress = new Progress<string>();
+                    progress.ProgressChanged += (_, m) => _owner.Log(m);
+                    await OppoOfpExtractor.ExtractAsync(src, dst, null, CancellationToken.None);
+                    _owner.Log($"解包完成 → {dst}");
+                }
+                catch (Exception ex) { _owner.Log($"解包失败: {ex.Message}"); }
+            };
+            Children.Add(exBtn);
+
+            // Super 合并（散包目录）
+            Children.Add(new TextBlock { Text = "Super 合并（散包目录 → super.img）：" });
+            var segDir = new TextBox { Watermark = "散包目录（含各分区 img）" };
+            var superOut = new TextBox { Watermark = "输出 super.img 路径" };
+            Children.Add(segDir); Children.Add(superOut);
+            var mergeBtn = new Button { Content = "合并散包" };
+            mergeBtn.Click += async (_, _) =>
+            {
+                var dir = segDir.Text?.Trim() ?? ""; var outPath = superOut.Text?.Trim() ?? "";
+                if (dir.Length == 0 || outPath.Length == 0) { _owner.Log("请填写散包目录与输出路径"); return; }
+                _owner.Log($"合并散包 {dir} ...");
+                try
+                {
+                    var progress = new Progress<OfpSuperMergeProgress>();
+                    progress.ProgressChanged += (_, m) => _owner.Log(m.Message ?? "");
+                    await OfpSegmentedSuperMerger.MergeAsync(dir, outPath, progress, CancellationToken.None);
+                    _owner.Log($"合并完成 → {outPath}");
+                }
+                catch (Exception ex) { _owner.Log($"合并失败: {ex.Message}"); }
+            };
+            Children.Add(mergeBtn);
+
+            // Super 镜像制作（lpmake 封装）
+            Children.Add(new TextBlock { Text = "Super 镜像制作（SuperMaker）：" });
+            var mkJson = new TextBox { Watermark = "super 定义 JSON 路径（分区布局）" };
+            var mkOut = new TextBox { Watermark = "输出目录" };
+            Children.Add(mkJson); Children.Add(mkOut);
+            var mkBtn = new Button { Content = "制作 super.img" };
+            mkBtn.Click += async (_, _) =>
+            {
+                var json = mkJson.Text?.Trim() ?? ""; var outDir = mkOut.Text?.Trim() ?? "";
+                if (json.Length == 0 || outDir.Length == 0) { _owner.Log("请填写 JSON 路径与输出目录"); return; }
+                _owner.Log($"制作 super.img ...");
+                try
+                {
+                    var maker = new SuperMaker(AppContext.BaseDirectory, m => _owner.Log(m));
+                    var ok = await maker.MakeSuperImgAsync(json, outDir);
+                    _owner.Log(ok ? $"制作完成 → {outDir}" : "制作失败（检查 JSON 分区定义）");
+                }
+                catch (Exception ex) { _owner.Log($"制作失败: {ex.Message}"); }
+            };
+            Children.Add(mkBtn);
+        }
+    }
+
+    // ───────────────────────── 刷机资源（快捷下载）─────────────────────────
+    private sealed class ResourcePage : StackPanel
+    {
+        private readonly MainWindow _owner;
+        public ResourcePage(MainWindow owner) { _owner = owner; Spacing = 8;
+            Children.Add(new TextBlock { Text = "刷机资源（常用工具快捷下载）", FontSize = 16, FontWeight = FontWeight.SemiBold });
+            Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "常用刷机工具与资源（aria2c 断点续传下载）。" });
+
+            var resources = new (string Name, string Url)[]
+            {
+                ("payload-dumper-go（payload 解包工具）", "https://github.com/ssut/payload-dumper-go/releases/latest/download/payload-dumper-go_2.1.0_linux_amd64.tar.gz"),
+                ("scrcpy（投屏控制）", "https://github.com/Genymobile/scrcpy/releases/download/v5.2/scrcpy-linux-x86_64-v5.2.tar.gz"),
+                ("avbtool（AVB 签名）", "https://github.com/Anomaly/avbtool/releases/latest/download/avbtool.tar.gz"),
+                ("edl（高通 9008 刷写）", "https://github.com/bkerler/edl/releases/latest/download/edl.zip"),
+            };
+
+            var dir = new TextBox { Watermark = "保存目录" };
+            Children.Add(dir);
+            var list = new ListBox { MinHeight = 120 };
+            list.ItemTemplate = new FuncDataTemplate<string>((d, _) => new TextBlock { Text = d, FontSize = 13 });
+            list.ItemsSource = resources.Select(r => r.Name).ToList();
+            Children.Add(list);
+
+            var dl = new Button { Content = "下载选中资源" };
+            dl.Click += async (_, _) =>
+            {
+                if (list.SelectedItem is not string name) { _owner.Log("请选择资源"); return; }
+                var r = resources.First(x => x.Name == name);
+                var outDir = dir.Text?.Trim() ?? "";
+                if (outDir.Length == 0) { _owner.Log("请填写保存目录"); return; }
+                _owner.Log($"下载 {r.Name} ...");
+                try
+                {
+                    Directory.CreateDirectory(outDir);
+                    var psi = new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = "aria2c", UseShellExecute = false,
+                        RedirectStandardError = true, CreateNoWindow = true,
+                    };
+                    psi.ArgumentList.Add("-x16"); psi.ArgumentList.Add("-c");
+                    psi.ArgumentList.Add("-d"); psi.ArgumentList.Add(outDir);
+                    psi.ArgumentList.Add(r.Url);
+                    using var p = System.Diagnostics.Process.Start(psi);
+                    var err = await p.StandardError.ReadToEndAsync();
+                    await p.WaitForExitAsync();
+                    _owner.Log(p.ExitCode == 0 ? "下载完成" : $"下载失败: {err}");
+                }
+                catch (Exception ex) { _owner.Log($"启动失败: {ex.Message}"); }
+            };
+            Children.Add(dl);
         }
     }
 

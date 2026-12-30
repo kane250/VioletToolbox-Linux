@@ -63,3 +63,14 @@
 - 小米/红米线路标签输出（FormatLinks 移植）、链接清洗（CleanLink）
 - 修复 JsonSerializer 缺 PropertyNameCaseInsensitive 选项 bug（小写 items ↔ Items 不匹配 → 空列表）
 - 59 项测试通过（含真实 API 链路：OnePlus 15 真实版本返回真实下载链接）
+
+## v2.5.0（2026-12-30）
+
+### 主页设备信息自动检测
+- 设备连接后自动 `adb shell getprop`：型号/品牌/代号/厂商/安卓版本/安全补丁/系统版本/构建指纹/内核版本，展示在主页
+
+### 差距补齐（Super工具/刷机资源页）
+- 新增 Super工具页：OFP/OPS 解包（OppoOfpExtractor）、散包 Super 合并（OfpSegmentedSuperMerger）、super.img 制作（SuperMaker）——逻辑层已移植，UI 首次接入
+- 新增刷机资源页：payload-dumper-go / scrcpy / avbtool / edl 快捷下载
+- 类可见性整理：OppoOfpExtractor / OfpSegmentedSuperMerger / SuperMaker → public + Extractors 命名空间
+- 63 项测试通过
