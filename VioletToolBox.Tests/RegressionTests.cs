@@ -998,10 +998,33 @@ public class TabContainerTests
     }
 
     [Fact]
-    public void Pages_Seven_Not_Ten()
+    public void Pages_Six_Not_Seven()
     {
         var c = Src();
-        Assert.Contains("\"模块应用\", \"文件管理\", \"断点续传\"", c);
-        Assert.DoesNotContain("\"降级助手\", \"文件管理\"", c); // 降级助手已并入刷机助手
+        Assert.Contains("\"手机连接\", \"刷机助手\", \"ROM助手\"", c);
+        Assert.DoesNotContain("\"主页/连接\", \"投屏/远控\"", c); // 两页已并入手机连接
     }
+
+    [Fact]
+    public void HelpInfo_Is_Sidebar_Page_With_Tabs()
+    {
+        var c = Src();
+        Assert.Contains("\"断点续传\", \"帮助信息\"", c); // 侧栏第 7 项
+        Assert.Contains("class HelpInfoPage : StackPanel", c);
+        Assert.Contains("(\"帮助信息\", () => new TextBlock", c);
+        Assert.Contains("(\"日志\", () =>", c);
+        Assert.Contains("MainWindow.LogTarget = _logBox", c);
+        Assert.DoesNotContain("<Expander", c); // 底部折叠面板已移除
+    }
+
+    [Fact]
+    public void PhoneConnection_Has_Two_Tabs()
+    {
+        var c = Src();
+        Assert.Contains("class PhoneConnectionPage : StackPanel", c);
+        Assert.Contains("\"连接/设备\", () => new HomePage", c);
+        Assert.Contains("\"投屏/远控\", () => new ScreenPage", c);
+    }
+
+
 }

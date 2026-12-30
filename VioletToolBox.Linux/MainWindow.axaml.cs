@@ -24,8 +24,8 @@ public partial class MainWindow : Window
 {
     private static readonly string[] Pages =
     {
-        "主页/连接", "投屏/远控", "刷机助手", "ROM助手",
-        "模块应用", "文件管理", "断点续传",
+        "手机连接", "刷机助手", "ROM助手",
+        "模块应用", "文件管理", "断点续传", "帮助信息",
     };
 
 
@@ -36,6 +36,7 @@ public partial class MainWindow : Window
         NavList.SelectionChanged += (_, _) => ShowPage(NavList.SelectedIndex);
         NavList.SelectedIndex = 0;
         ShowPage(0);
+
 
 
         // --test-avb: 切到脱机修补页供截图检查
@@ -102,30 +103,81 @@ public partial class MainWindow : Window
         PageHost.Children.Clear();
         PageHost.Children.Add(idx switch
         {
-            0 => new HomePage(this),
-            1 => new ScreenPage(this),
-            2 => new FlashAssistantPage(this),
-            3 => new RomAssistantPage(this),
-            4 => new ModuleAppPage(this),
-            5 => new FileManagerPage(this),
-            6 => new ResumePage(this),
+            0 => new PhoneConnectionPage(this),
+            1 => new FlashAssistantPage(this),
+            2 => new RomAssistantPage(this),
+            3 => new ModuleAppPage(this),
+            4 => new FileManagerPage(this),
+            5 => new ResumePage(this),
+            6 => new HelpInfoPage(this),
             _ => new TextBlock { Text = "未知页面" },
         });
     }
+
+    /// <summary>日志 TextBox（由帮助信息页的「日志」tab 创建）。</summary>
+    public static TextBox? LogTarget;
 
     public void Log(string msg)
     {
         var stamp = DateTime.Now.ToString("HH:mm:ss");
         Dispatcher.UIThread.Post(() =>
         {
-            LogBox.Text += $"[{stamp}] {msg}\n";
-            LogBox.CaretIndex = LogBox.Text.Length;
+            if (LogTarget != null)
+            {
+                LogTarget.Text += $"[{stamp}] {msg}\n";
+                LogTarget.CaretIndex = LogTarget.Text.Length;
+            }
         });
     }
 
     public void SetStatus(string s) => Dispatcher.UIThread.Post(() => StatusText.Text = s);
 
     // ───────────────────────── 主页 ─────────────────────────
+    // ───────────────────────── 手机连接（连接/设备 + 投屏/远控 tab）─────────────────────────
+    private sealed class PhoneConnectionPage : StackPanel
+    {
+        public PhoneConnectionPage(MainWindow owner)
+        {
+            Children.Add(new TextBlock { Text = "手机连接", FontSize = 16, FontWeight = FontWeight.SemiBold });
+            var host = BuildTabs(new (string, Func<Control>)[]
+            {
+                ("连接/设备", () => new HomePage(owner)),
+                ("投屏/远控", () => new ScreenPage(owner)),
+            });
+            Children.Add(host);
+        }
+    }
+
+    // ───────────────────────── 帮助信息（帮助信息 + 日志 tab）─────────────────────────
+    private sealed class HelpInfoPage : StackPanel
+    {
+        private readonly TextBox _logBox = new()
+        {
+            IsReadOnly = true,
+            FontFamily = new FontFamily("monospace"),
+            FontSize = 12,
+            MinHeight = 240,
+            MaxHeight = 320,
+            TextWrapping = TextWrapping.NoWrap,
+        };
+
+        public HelpInfoPage(MainWindow owner)
+        {
+            Children.Add(new TextBlock { Text = "帮助信息", FontSize = 16, FontWeight = FontWeight.SemiBold });
+            var host = BuildTabs(new (string, Func<Control>)[]
+            {
+                ("帮助信息", () => new TextBlock
+                {
+                    TextWrapping = TextWrapping.Wrap,
+                    FontSize = 13,
+                    Text = "使用帮助：\n• 手机连接：插入手机开启 USB 调试，自动检测设备信息与 adb/fastboot 状态；\n• 刷机助手：基本刷入（flash/erase/解锁回锁/FRP/槽位）、可视刷写（分区表）、EDL刷写（9008）、欧加线刷（全量解包+售后散包+批量刷写）、降级助手、刷机资源（工具下载）；\n• ROM助手：Super工具（OFP解包/Super合并/super.img/OCDT分析/Super修复）、Payload 解包、ROM专区（官方目录 API 级联下载）、脱机修补（AVB 签名）；\n• 模块应用：模块专区（Root 模块批量安装）、应用管理（冻结/解冻/提取APK/卸载）；\n• 文件管理：目录浏览 + 单文件推送/拉取 + 批量装 APK + 整目录备份；\n• 投屏/远控：uhid 鼠标控制（左键=触摸、拖动=滑动、右键=返回、中键=Home），按 Alt 释放鼠标；\n• 断点续传：aria2c 16 线程下载。\n\n提示：操作日志记录在「日志」tab；设备断开时相关功能不可用，请检查 USB 连接与 USB 调试授权。",
+                }),
+                ("日志", () => { MainWindow.LogTarget = _logBox; return _logBox; }),
+            });
+            Children.Add(host);
+        }
+    }
+
     private sealed class HomePage : StackPanel
     {
         public HomePage(MainWindow owner)

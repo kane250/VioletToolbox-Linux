@@ -34,11 +34,5 @@
       </ScrollViewer>
     </Grid>
 
-    <!-- 底部日志 -->
-    <Expander Grid.Row="2" Header="日志" IsExpanded="False" Margin="8,0,8,4">
-      <TextBox x:Name="LogBox" IsReadOnly="True" FontFamily="monospace" FontSize="12"
-               MinHeight="120" MaxHeight="220" TextWrapping="NoWrap"/>
-    </Expander>
-
   </Grid>
 </Window>
