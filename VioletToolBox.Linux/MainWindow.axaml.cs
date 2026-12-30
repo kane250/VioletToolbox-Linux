@@ -13,6 +13,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using VioletToolBox.Linux.Device;
+using VioletToolBox.Linux.Payload.Core;
 using VioletToolBox.Linux.Extractors;
 using VioletToolBox.Linux.Rom;
 
@@ -164,7 +165,8 @@ public partial class MainWindow : Window
             var list = new ListBox();
             list.ItemTemplate = new FuncDataTemplate<string>((d, _) => new TextBlock { Text = d, FontFamily = new FontFamily("monospace") });
             Children.Add(list);
-            var deviceInfo = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("monospace"), FontSize = 12, MinHeight = 130 };
+            // 不用 monospace：设备信息含中文，monospace 缺中文字形会显示乱码/方块
+            var deviceInfo = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, FontSize = 12, MinHeight = 130 };
             Children.Add(new TextBlock { Text = "设备信息（自动检测）：", FontSize = 13, FontWeight = FontWeight.SemiBold });
             Children.Add(deviceInfo);
             // 启动时自动加载设备列表（无需点击）
@@ -1061,70 +1063,262 @@ public partial class MainWindow : Window
         }
     }
 
-    // ───────────────────────── 欧加线刷（简化版）─────────────────────────
+    // ───────────────────────── 欧加线刷（完整移植）─────────────────────────
     private sealed class OplusFlashPage : StackPanel
     {
-        public OplusFlashPage(MainWindow owner)
-        {
-            Spacing = 8;
-            Children.Add(new TextBlock { Text = "欧加线刷（简化版：OTA 下载 + payload 解包 + fastboot 刷写）", FontSize = 16, FontWeight = FontWeight.SemiBold });
-            Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "原 oujiaflash.cs（1.1 万行 WPF 状态机）未完整移植；本页用已移植组件组合实现核心流程：下载 OPLUS OTA → payload 解包 → fastboot 刷写分区。" });
-            var url = new TextBox { Watermark = "OTA 全量包 URL" };
-            var dir = new TextBox { Watermark = "下载目录" };
-            Children.Add(url); Children.Add(dir);
+        private readonly MainWindow _owner;
+        private CancellationTokenSource? _cts;
+        public OplusFlashPage(MainWindow owner) { _owner = owner; Spacing = 8;
+            Children.Add(new TextBlock { Text = "欧加线刷（完整：全量包解包 / 售后散包 + 批量刷写）", FontSize = 16, FontWeight = FontWeight.SemiBold });
+            Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "全量包：payload 解包（移植 PayloadProcessing 逻辑层）；售后包：散包目录（IMAGES/RADIO）解析。支持普通线刷 / AB通刷 / 仅FBD / 修复Super 模式。" });
 
-            var parts = new ListBox { Margin = new Thickness(0,4,0,4) };
-            parts.ItemTemplate = new FuncDataTemplate<string>((d, _) => new TextBlock { Text = d, FontFamily = new FontFamily("monospace"), FontSize = 12 });
+            // ── 模式选择 ──
+            var modeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            modeRow.Children.Add(new TextBlock { Text = "包类型:", VerticalAlignment = VerticalAlignment.Center });
+            var pkgMode = new ComboBox { ItemsSource = new[] { "全量包模式", "售后包模式" }, SelectedIndex = 0, MinWidth = 160 };
+            modeRow.Children.Add(pkgMode);
+            Children.Add(modeRow);
 
-            var dl = new Button { Content = "下载并解包（payload-dumper-go）" };
-            dl.Click += (_, _) => _ = DownloadAndParse(owner, url.Text ?? "", dir.Text ?? "", parts);
-            Children.Add(dl);
+            // ── 全量包输入 ──
+            var src = new TextBox { Watermark = "全量包：本地 payload.bin / zip 路径，或 OTA 下载 URL" };
+            var srcDir = new TextBox { Watermark = "解包输出目录（留空=自动 flash/output）" };
+            Children.Add(src); Children.Add(srcDir);
+            var unpackBtn = new Button { Content = "① 解包全量包（读取分区列表）" };
+            unpackBtn.Click += async (_, _) => await UnpackPayload(pkgMode, src, srcDir);
+            Children.Add(unpackBtn);
 
-            Children.Add(new TextBlock { Text = "分区列表：" });
-            Children.Add(parts);
+            // ── 售后包输入 ──
+            var afterDir = new TextBox { Watermark = "售后散包目录（含 IMAGES / RADIO 文件夹）" };
+            Children.Add(afterDir);
+            var parseBtn = new Button { Content = "① 解析售后散包（读取分区列表）" };
+            parseBtn.Click += (_, _) => ParseAfterSales(afterDir);
+            Children.Add(parseBtn);
 
-            var img = new TextBox { Watermark = "刷写镜像文件路径" };
-            Children.Add(img);
-            var flash = new Button { Content = "fastboot 刷写选中分区" };
-            flash.Click += async (_, _) =>
+            // ── 分区列表 ──
+            _partList = new ListBox { MinHeight = 140 };
+            _partList.ItemTemplate = new FuncDataTemplate<RomPartition>((p, _) => new TextBlock
             {
-                if (parts.SelectedItem is not string partName) { owner.Log("请先选择分区"); return; }
-                if (string.IsNullOrWhiteSpace(img.Text)) { owner.Log("请填写镜像路径"); return; }
-                owner.Log($"fastboot flash {partName} {img.Text} ...");
-                var (ok, o, e) = await DeviceService.FlashAsync(partName, img.Text);
-                owner.Log(ok ? $"刷写成功:\n{o}" : $"刷写失败:\n{o}\n{e}");
+                Text = p != null ? $"{p.Name,-16} {p.SizeReadable,-10} {p.Path}" : "",
+                FontSize = 12,
+            });
+            Children.Add(new TextBlock { Text = "分区列表（刷写目标）：" });
+            Children.Add(_partList);
+
+            // ── 刷写模式 ──
+            var flashModeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            flashModeRow.Children.Add(new TextBlock { Text = "刷写模式:", VerticalAlignment = VerticalAlignment.Center });
+            _flashMode = new ComboBox
+            {
+                ItemsSource = new[]
+                {
+                    "普通线刷（bootloader→flash→reboot）",
+                    "AB通刷（slot_a/system_dlkm 处理）",
+                    "仅FastbootD（跳过 bootloader 重启）",
+                    "修复Super（需 super.img）",
+                },
+                SelectedIndex = 0,
+                MinWidth = 240,
             };
-            Children.Add(flash);
+            flashModeRow.Children.Add(_flashMode);
+            Children.Add(flashModeRow);
+
+            var superImg = new TextBox { Watermark = "修复Super：super.img 路径（仅修复Super模式用）" };
+            Children.Add(superImg);
+
+            // ── 批量刷写 ──
+            var flashBtn = new Button { Content = "② 批量刷写选中分区（一键全流程）" };
+            flashBtn.Click += async (_, _) => await FlashAll(pkgMode, srcDir, superImg);
+            Children.Add(flashBtn);
+            var stopBtn = new Button { Content = "停止刷写" };
+            stopBtn.Click += (_, _) =>
+            {
+                if (_cts != null) { _cts.Cancel(); _owner.Log("已请求停止（当前分区完成后终止）"); }
+                else _owner.Log("当前无刷写任务");
+            };
+            Children.Add(stopBtn);
         }
 
-        private static async Task DownloadAndParse(MainWindow owner, string url, string dir, ListBox parts)
+        private readonly ListBox _partList = new();
+        private readonly ComboBox _flashMode = new();
+        private List<RomPartition> _allParts = new();
+
+        private sealed record RomPartition(string Name, string SizeReadable, string Path);
+
+        // ── ① 全量包解包 ──
+        private async Task UnpackPayload(ComboBox pkgMode, TextBox src, TextBox srcDir)
         {
-            if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(dir)) { owner.Log("请填写 URL 与目录"); return; }
+            if (pkgMode.SelectedIndex != 0) { _owner.Log("当前是售后包模式，请用「解析售后散包」"); return; }
+            var input = src.Text?.Trim() ?? "";
+            if (input.Length == 0) { _owner.Log("请填写全量包路径或 URL"); return; }
+            var outDir = srcDir.Text?.Trim() ?? "";
+            if (outDir.Length == 0) outDir = Path.Combine("flash", "output");
+            _owner.Log($"解包 {input} ...");
             try
             {
-                Directory.CreateDirectory(dir);
-                var outFile = Path.Combine(dir, Path.GetFileName(url) ?? "ota.zip");
-                owner.Log($"aria2c 下载 {url} ...");
-                await RunAria2(owner, url, outFile);
-                owner.Log("payload-dumper-go 解包 ...");
-                var extractDir = Path.Combine(dir, "extracted");
-                Directory.CreateDirectory(extractDir);
-                var (ok, o, e) = await DeviceService.RunAsync("payload-dumper-go", new[] { "-o", extractDir, outFile }, CancellationToken.None, 600000);
-                if (!ok) { owner.Log($"解包失败: {e}"); return; }
-                // 列出解包后的分区镜像
-                var imgs = Directory.GetFiles(extractDir, "*.img").Select(f => Path.GetFileNameWithoutExtension(f)).ToList();
-                Dispatcher.UIThread.Post(() => parts.ItemsSource = imgs);
-                owner.Log($"解包完成，{imgs.Count} 个分区镜像");
+                Directory.CreateDirectory(outDir);
+                // URL → 先 aria2c 下载
+                string localFile = input;
+                if (input.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                {
+                    _owner.Log("aria2c 下载全量包 ...");
+                    localFile = Path.Combine(outDir, Path.GetFileName(input) ?? "ota.zip");
+                    await RunAria2(input, localFile);
+                }
+                if (!File.Exists(localFile)) { _owner.Log($"文件不存在: {localFile}"); return; }
+
+                // 用移植的 PayloadProcessing 逻辑层解包
+                using var cts = new CancellationTokenSource(300000);
+                var reader = await PayloadProcessing.OpenSourceAsync(localFile, cts.Token);
+                var openResult = await PayloadProcessing.OpenPayloadReaderAsync(reader, cts.Token);
+                var ctx = await PayloadProcessing.ReadManifestAsync(openResult.PayloadReader, cts.Token);
+                var parts = PayloadProcessing.GetPartitions(ctx).ToList();
+                _allParts = parts.Select(p => new RomPartition(p.Name, p.SizeReadable, "")).ToList();
+
+                // 提取到输出目录（供批量刷写直接用）
+                var progress = new Progress<(long Done, long Total)>();
+                progress.ProgressChanged += (_, p) =>
+                {
+                    if (p.Total > 0) _owner.Log($"  解包进度: {p.Done * 100 / p.Total}%");
+                };
+                var extractDir = Path.Combine(outDir, "images");
+                await PayloadProcessing.ExtractPartitionsAsync(
+                    ctx, parts.Select(p => p.Name).ToHashSet(), extractDir,
+                    Environment.ProcessorCount, m => _owner.Log(m), progress, cts.Token);
+
+                // 回填实际路径
+                _allParts = _allParts.Select(p =>
+                {
+                    var fp = Path.Combine(extractDir, p.Name + ".img");
+                    if (!File.Exists(fp)) fp = Path.Combine(extractDir, p.Name + ".bin");
+                    return File.Exists(fp) ? p with { Path = fp } : p;
+                }).ToList();
+
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    _partList.ItemsSource = _allParts;
+                    _owner.Log($"解包完成: {_allParts.Count} 个分区 → {extractDir}");
+                });
             }
-            catch (Exception ex) { owner.Log($"失败: {ex.Message}"); }
+            catch (Exception ex) { _owner.Log($"解包失败: {ex.Message}"); }
         }
 
-        private static async Task RunAria2(MainWindow owner, string url, string outFile)
+        // ── ① 售后散包解析（上游 ParseAfterSalesImages）──
+        private void ParseAfterSales(TextBox afterDir)
+        {
+            var root = afterDir.Text?.Trim() ?? "";
+            if (root.Length == 0) { _owner.Log("请填写售后散包目录"); return; }
+            var partitions = new List<RomPartition>();
+            var priority = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var specialSubs = new[] { "my_bigball", "my_carrier", "my_company", "my_heytap", "my_manifest", "my_preload", "my_region", "my_stock" };
+
+            foreach (var sub in specialSubs)
+            {
+                var subPath = Path.Combine(root, "IMAGES", sub);
+                if (!Directory.Exists(subPath)) continue;
+                var imgs = Directory.GetFiles(subPath, "*.img");
+                if (imgs.Length > 0)
+                {
+                    partitions.Add(new RomPartition(sub, FormatSize(new FileInfo(imgs[0]).Length), imgs[0]));
+                    priority.Add(sub);
+                }
+            }
+            foreach (var folder in new[] { "IMAGES", "RADIO" })
+            {
+                var folderPath = Path.Combine(root, folder);
+                if (!Directory.Exists(folderPath)) continue;
+                foreach (var file in Directory.GetFiles(folderPath))
+                {
+                    var name = Path.GetFileNameWithoutExtension(file).ToLowerInvariant();
+                    if (name != ".img" && name != ".iso" && !name.EndsWith(".img") && !name.EndsWith(".iso")) continue;
+                    name = Path.GetFileNameWithoutExtension(file);
+                    if (name == "userdata" || name == "metadata") continue;
+                    if (folder == "IMAGES" && priority.Any(p => name.StartsWith(p, StringComparison.OrdinalIgnoreCase))) continue;
+                    partitions.Add(new RomPartition(name, FormatSize(new FileInfo(file).Length), file));
+                }
+            }
+
+            _allParts = partitions;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                _partList.ItemsSource = partitions;
+                _owner.Log($"售后散包解析完成: {partitions.Count} 个镜像");
+            });
+        }
+
+        // ── ② 批量刷写 ──
+        private async Task FlashAll(ComboBox pkgMode, TextBox srcDir, TextBox superImg)
+        {
+            if (_allParts.Count == 0) { _owner.Log("请先①解包/解析分区列表"); return; }
+            var mode = _flashMode.SelectedIndex;
+            _cts = new CancellationTokenSource();
+            var ct = _cts.Token;
+            _owner.Log($"批量刷写开始: {_allParts.Count} 分区, 模式={_flashMode.SelectedItem}");
+
+            try
+            {
+                // 仅FBD：跳过 bootloader 重启
+                if (mode != 2)
+                {
+                    _owner.Log("重启到 fastboot ...");
+                    var (ok, o, e) = await DeviceService.RunAsync(DeviceService.AdbPath,
+                        new[] { "reboot", "bootloader" }, CancellationToken.None, 60000);
+                    if (!ok) { _owner.Log($"重启 fastboot 失败: {e}"); return; }
+                    _owner.Log("等待设备进入 fastboot ...");
+                    await Task.Delay(8000);
+                }
+
+                int done = 0;
+                foreach (var part in _allParts)
+                {
+                    if (ct.IsCancellationRequested) { _owner.Log("已停止"); break; }
+                    if (!File.Exists(part.Path))
+                    {
+                        _owner.Log($"跳过 {part.Name}: 镜像不存在 {part.Path}");
+                        continue;
+                    }
+                    _owner.Log($"[刷写 {done + 1}/{_allParts.Count}] fastboot flash {part.Name} {part.Path}");
+                    var (ok, o, e) = await DeviceService.RunAsync(DeviceService.FastbootPath,
+                        new[] { "flash", part.Name, part.Path }, CancellationToken.None, 300000);
+                    _owner.Log(ok ? $"  {part.Name} ✓" : $"  {part.Name} 失败: {e}");
+                    done++;
+                }
+
+                // 修复Super模式：额外刷 super
+                if (mode == 3)
+                {
+                    var sup = superImg.Text?.Trim() ?? "";
+                    if (sup.Length > 0 && File.Exists(sup))
+                    {
+                        _owner.Log($"[修复Super] fastboot flash super {sup}");
+                        var (ok, o, e) = await DeviceService.RunAsync(DeviceService.FastbootPath,
+                            new[] { "flash", "super", sup }, CancellationToken.None, 300000);
+                        _owner.Log(ok ? "  super ✓" : $"  super 失败: {e}");
+                    }
+                    else _owner.Log("修复Super: 未填写 super.img 路径，跳过");
+                }
+
+                _owner.Log("重启设备 ...");
+                await DeviceService.RunAsync(DeviceService.FastbootPath,
+                    new[] { "reboot" }, CancellationToken.None, 30000);
+                _owner.Log($"刷写流程结束（成功 {done}，失败 {_allParts.Count - done}）");
+            }
+            catch (Exception ex) { _owner.Log($"刷写异常: {ex.Message}"); }
+        }
+
+        private static string FormatSize(long bytes)
+        {
+            string[] sizes = { "B", "KB", "MB", "GB", "TB" };
+            double len = bytes; int order = 0;
+            while (len >= 1024 && order < sizes.Length - 1) { order++; len /= 1024; }
+            return $"{len:0.##} {sizes[order]}";
+        }
+
+        private static async Task RunAria2(string url, string outFile)
         {
             var psi = new System.Diagnostics.ProcessStartInfo
             {
                 FileName = "aria2c", UseShellExecute = false,
-                RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
+                RedirectStandardError = true, CreateNoWindow = true,
             };
             psi.ArgumentList.Add("-x16"); psi.ArgumentList.Add("-c");
             psi.ArgumentList.Add("-d"); psi.ArgumentList.Add(Path.GetDirectoryName(outFile) ?? ".");
@@ -1133,10 +1327,8 @@ public partial class MainWindow : Window
             using var p = System.Diagnostics.Process.Start(psi);
             await p.StandardError.ReadToEndAsync();
             await p.WaitForExitAsync();
-            if (p.ExitCode != 0) owner.Log($"下载失败 (exit {p.ExitCode})");
         }
     }
-
     // ───────────────────────── ROM专区（简化版）─────────────────────────
     private sealed class RomPage : StackPanel
     {

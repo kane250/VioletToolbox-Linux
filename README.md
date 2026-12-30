@@ -21,7 +21,7 @@
 | 投屏 | scrcpy 封装：鼠标/键盘控制模式（sdk/uhid/disabled）+ 码率/尺寸/帧率/标题 + **自动置顶** |
 | 基本刷入 | fastboot flash/erase + 解锁/回锁 Bootloader + FRP 擦除 + 槽位管理 |
 | 可视刷写 | fastboot getvar all + ADB 分区表（Root） |
-| 欧加线刷 | aria2c 下载 + payload-dumper-go 解包 + fastboot 刷写 |
+| 欧加线刷 | 完整移植：全量包解包（移植 PayloadProcessing）+ 售后散包解析 + 批量刷写（普通/AB通刷/仅FBD/修复Super） |
 | EDL 刷写 | edl（bkerler）原生 CLI：printgpt/r/w/e/reset |
 | 降级助手 | DowngradeTool 逻辑层（降级包解析待联网） |
 | 模块专区 | Root 管理器自动识别（Magisk/KernelSU/APatch）+ adb push + magisk --install-module |

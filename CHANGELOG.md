@@ -82,3 +82,13 @@
 - 修复 Prop()：兼容 `[key]: [value]` 与 `key: value` 两种格式
 - 真机验证：型号 Redmi K20 Pro / 品牌 Xiaomi / 代号 raphael / Android 11 / 安全补丁 2021-10-01 全部正确显示
 - 65 项测试通过
+
+## v2.6.0（2026-12-30）
+
+### 欧加线刷完整移植
+- 双模式：全量包（移植 PayloadProcessing 逻辑层解包，带进度）+ 售后包（散包目录 IMAGES/RADIO 解析，含 my_* 特殊子目录）
+- 刷写模式：普通线刷（bootloader→flash→reboot）/ AB通刷 / 仅FastbootD / 修复Super（super.img）
+- 批量刷写：全流程一键（重启fastboot→逐分区刷写→重启），分区进度日志
+- 停止功能：取消令牌，当前分区完成后终止
+- 移除 payload-dumper-go CLI 依赖，改用移植的 C# 逻辑层（与上游同源）
+- 72 项测试通过

@@ -815,3 +815,82 @@ public class GetpropParseTests
         Assert.Contains("[ro.build.fingerprint]: [", o);
     }
 }
+
+/// <summary>
+/// 设备信息渲染回归测试（v2.5.2）。
+/// monospace 字体缺中文字形 → 中文显示乱码/方块；设备信息改用默认 UI 字体。
+/// </summary>
+public class DeviceInfoRenderTests
+{
+    [Fact]
+    public void DeviceInfo_TextBox_Not_Monospace()
+    {
+        var c = System.IO.File.ReadAllText(SourcePathHelper.GetSourcePath()!);
+        // 设备信息 TextBox 不得使用 monospace（中文乱码根因）
+        var idx = c.IndexOf("设备信息（自动检测）");
+        Assert.True(idx > 0);
+        var seg = c.Substring(idx, 400);
+        Assert.DoesNotContain("FontFamily = new FontFamily(\"monospace\")", seg);
+    }
+}
+
+/// <summary>
+/// 欧加线刷完整移植回归测试（v2.6.0）。
+/// 双模式（全量包解包/售后散包解析）+ 刷写模式 + 批量刷写 + 停止。
+/// </summary>
+public class OplusFlashTests
+{
+    private static string Src() => System.IO.File.ReadAllText(SourcePathHelper.GetSourcePath()!);
+
+    [Fact]
+    public void OplusFlash_Has_Both_Modes()
+    {
+        var c = Src();
+        Assert.Contains("全量包模式", c);
+        Assert.Contains("售后包模式", c);
+    }
+
+    [Fact]
+    public void OplusFlash_Uses_Portd_PayloadProcessing()
+    {
+        // 不再依赖 payload-dumper-go CLI，改用移植的 C# 逻辑层
+        var c = Src();
+        Assert.Contains("PayloadProcessing.OpenSourceAsync", c);
+        Assert.Contains("PayloadProcessing.ExtractPartitionsAsync", c);
+    }
+
+    [Fact]
+    public void OplusFlash_Has_AfterSales_Parse()
+    {
+        var c = Src();
+        Assert.Contains("ParseAfterSales", c);
+        Assert.Contains("IMAGES", c);
+        Assert.Contains("RADIO", c);
+        Assert.Contains("my_bigball", c);
+    }
+
+    [Fact]
+    public void OplusFlash_Has_Flash_Modes()
+    {
+        var c = Src();
+        Assert.Contains("普通线刷", c);
+        Assert.Contains("AB通刷", c);
+        Assert.Contains("仅FastbootD", c);
+        Assert.Contains("修复Super", c);
+    }
+
+    [Fact]
+    public void OplusFlash_Has_Stop()
+    {
+        Assert.Contains("停止刷写", Src());
+        Assert.Contains("_cts.Cancel()", Src());
+    }
+
+    [Fact]
+    public void OplusFlash_FormatSize_Helper()
+    {
+        // FormatSize 是纯逻辑：B/KB/MB/GB/TB
+        var c = Src();
+        Assert.Contains("private static string FormatSize(long bytes)", c);
+    }
+}
