@@ -363,15 +363,18 @@ public class UpstreamFeatureTests
     }
 
     [Fact]
-    public void FileManager_Has_Browse_Backup_And_Search()
+    public void FileManager_Dual_Panel_With_Operations()
     {
         var c = Src();
         Assert.Contains("class FileManagerPage : StackPanel", c);
-        Assert.Contains("RenderBreadcrumb", c); // 面包屑
-        Assert.Contains("ApplyFilter", c); // 搜索过滤
-        Assert.Contains("_sortMode", c); // 排序
-        Assert.Contains("sel.IsDir) Navigate", c); // 单击目录进入
-        Assert.Contains("adb pull", c); // 备份
+        Assert.Contains("class FsPanel", c); // 双栏面板
+        Assert.Contains("_local = new FsPanel", c); // 本地栏
+        Assert.Contains("_android = new FsPanel", c); // Android 栏
+        Assert.Contains("上传（本地→Android）", c); // 上传
+        Assert.Contains("下载（Android→本地）", c); // 下载
+        Assert.Contains("删除", c); // 删除（二次确认）
+        Assert.Contains("ConfirmDialog", c);
+        Assert.Contains("快速目录", c); // Android 快速目录
     }
 
     [Fact]

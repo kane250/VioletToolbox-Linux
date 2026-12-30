@@ -163,3 +163,13 @@
 - **推送按钮空操作修复**：之前修编译错误时删掉了推送逻辑，按钮只打日志不做事——现已真正实现 adb push
 - **单击目录即进入**：原双击进入不够直觉，改为单击目录直接导航进入
 - **ApplyFilter 嵌套 Dispatcher 修复**：Navigate 已在 UI 线程，ApplyFilter 内再 Post 一次可能不执行——改为直接设置 ItemsSource
+
+## v3.4.0（2026-12-30）
+
+### 文件管理重构（ADB Commander 双栏）
+- 参照 ADB Commander 规格重构为 Total Commander 式双栏：左栏本地文件系统 / 右栏 Android 文件系统
+- 双栏独立导航（路径框 + 上级/前往），Android 侧快速目录（/sdcard/DCIM 等 7 个）
+- 操作栏常显（顶部）：上传（本地→Android）/ 下载（Android→本地）/ 删除（二次确认）/ 重命名 / 新建目录
+- 真实模态对话框（ConfirmDialog/PromptDialog，TaskCompletionSource 阻塞）
+- 本地栏 pathlib 式枚举、Android 栏 adb shell ls -la
+- 84 项测试通过

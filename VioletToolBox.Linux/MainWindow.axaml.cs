@@ -1550,214 +1550,237 @@ public partial class MainWindow : Window
         }
     }
 
-    // ───────────────────────── 文件管理（adb explorer 风格重设计）─────────────────────────
+    // ───────────────────────── 文件管理（ADB Commander 双栏：本地 ‖ Android）─────────────────────────
     private sealed class FileManagerPage : StackPanel
     {
         private readonly MainWindow _owner;
-        private string _current = "/sdcard";
-        private string _localDir = "/tmp";
-        private List<FmEntry> _allEntries = new();
-        private FmEntry? _selEntry;
-
-        private sealed record FmEntry(string Name, string Size, string Mtime, bool IsDir, string FullPath);
+        private readonly FsPanel _local;
+        private readonly FsPanel _android;
 
         public FileManagerPage(MainWindow owner)
         {
             _owner = owner;
+            _local = new FsPanel(owner, true, "本地", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+            _android = new FsPanel(owner, false, "Android", "/sdcard");
             Spacing = 8;
-            Children.Add(new TextBlock { Text = "文件管理（adb explorer 风格）", FontSize = 16, FontWeight = FontWeight.SemiBold });
-            Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Hint: 面包屑点击回跳；双击目录进入；单击选中文件后操作栏推送/拉取/备份；搜索实时过滤。", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#888888")) });
+            Children.Add(new TextBlock { Text = "文件管理（双栏：本地 ‖ Android）", FontSize = 16, FontWeight = FontWeight.SemiBold });
+            Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Hint: 左栏本地 / 右栏 Android；操作栏上传/下载/删除/重命名/新建；Android 侧快速目录。删除需二次确认。", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#888888")) });
 
-            // ── 面包屑 + 搜索 + 排序 ──
-            var crumbRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            _crumb = new StackPanel { Orientation = Orientation.Horizontal };
-            crumbRow.Children.Add(_crumb);
-            crumbRow.Children.Add(new TextBlock { Text = "  筛选:", VerticalAlignment = VerticalAlignment.Center });
-            _search = new TextBox { Watermark = "过滤当前目录", MinWidth = 160 };
-            _search.TextChanged += (_, _) => ApplyFilter();
-            crumbRow.Children.Add(_search);
-            var sortBtn = new Button { Content = "排序:名称" };
-            sortBtn.Click += (_, _) =>
+            var ops = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            var upload = new Button { Content = "上传（本地→Android）" };
+            upload.Click += async (_, _) =>
             {
-                _sortMode = _sortMode switch { 0 => 1, 1 => 2, _ => 0 };
-                sortBtn.Content = _sortMode switch { 0 => "排序:名称", 1 => "排序:大小", _ => "排序:时间" };
-                ApplyFilter();
+                var src = _local.SelectedFullPath;
+                if (src.Length == 0) { _owner.Log("请先在左栏选中本地文件/目录"); return; }
+                if (!File.Exists(src) && !Directory.Exists(src)) { _owner.Log($"本地路径不存在: {src}"); return; }
+                var target = _android.Current.EndsWith("/") ? _android.Current + Path.GetFileName(src) : _android.Current + "/" + Path.GetFileName(src);
+                _owner.Log($"adb push {src} {target} ...");
+                var (ok, o, e) = await DeviceService.PushAsync(src, target);
+                _owner.Log(ok ? $"上传成功:\n{o}" : $"上传失败:\n{o}\n{e}");
+                _ = _android.Refresh();
             };
-            crumbRow.Children.Add(sortBtn);
-            Children.Add(crumbRow);
-
-            // ── 目录列表（增强：图标/大小/时间）──
-            _entries = new ListBox { MinHeight = 220 };
-            _entries.ItemTemplate = new FuncDataTemplate<FmEntry>((e, _) => new TextBlock
+            ops.Children.Add(upload);
+            var download = new Button { Content = "下载（Android→本地）" };
+            download.Click += async (_, _) =>
             {
-                FontFamily = new FontFamily("monospace"),
-                FontSize = 12,
-                Text = $"{(e.IsDir ? "[D] " : "[F] ")}{e.Name,-24} {e.Size,-10} {e.Mtime}",
-            });
+                var src = _android.SelectedFullPath;
+                if (src.Length == 0) { _owner.Log("请先在右栏选中 Android 文件/目录"); return; }
+                var target = Path.Combine(_local.Current, Path.GetFileName(src));
+                _owner.Log($"adb pull {src} {target} ...");
+                var (ok, o, e) = await DeviceService.PullAsync(src, target);
+                _owner.Log(ok ? $"下载成功: {target}\n{o}" : $"下载失败:\n{o}\n{e}");
+                _ = _local.Refresh();
+            };
+            ops.Children.Add(download);
+            var del = new Button { Content = "删除" };
+            del.Click += async (_, _) =>
+            {
+                var src = _android.SelectedFullPath;
+                var fromLocal = src.Length == 0;
+                if (fromLocal) src = _local.SelectedFullPath;
+                if (src.Length == 0) { _owner.Log("请先选中要删除的文件/目录"); return; }
+                if (!ConfirmDialog($"确认删除？\n{src}\n（递归删除不可恢复）")) return;
+                _owner.Log($"删除 {src} ...");
+                if (fromLocal)
+                {
+                    try { if (File.Exists(src)) File.Delete(src); else if (Directory.Exists(src)) Directory.Delete(src, true); _owner.Log("已删除"); _ = _local.Refresh(); }
+                    catch (Exception ex) { _owner.Log($"删除失败: {ex.Message}"); }
+                }
+                else
+                {
+                    var (ok, o, e) = await DeviceService.ShellAsync($"rm -rf \"{src}\"");
+                    _owner.Log(ok ? "已删除" : $"删除失败: {e}");
+                    _ = _android.Refresh();
+                }
+            };
+            ops.Children.Add(del);
+            var ren = new Button { Content = "重命名" };
+            ren.Click += (_, _) =>
+            {
+                var src = _android.SelectedFullPath;
+                if (src.Length == 0) { _owner.Log("请先在右栏选中文件"); return; }
+                var newName = PromptDialog("新文件名", src);
+                if (string.IsNullOrWhiteSpace(newName)) return;
+                var dir = Path.GetDirectoryName(src) ?? "";
+                var target = dir.EndsWith("/") ? dir + newName : dir + "/" + newName;
+                _ = DeviceService.ShellAsync($"mv \"{src}\" \"{target}\"").ContinueWith(t => _owner.Log(t.Result.Item1 ? "重命名成功" : $"重命名失败: {t.Result.Item3}"));
+                _ = _android.Refresh();
+            };
+            ops.Children.Add(ren);
+            var mk = new Button { Content = "新建目录" };
+            mk.Click += (_, _) =>
+            {
+                var name = PromptDialog("目录名", _android.Current);
+                if (string.IsNullOrWhiteSpace(name)) return;
+                var target = _android.Current.EndsWith("/") ? _android.Current + name : _android.Current + "/" + name;
+                _ = DeviceService.ShellAsync($"mkdir \"{target}\"").ContinueWith(t => _owner.Log(t.Result.Item1 ? $"已创建 {target}" : $"创建失败: {t.Result.Item3}"));
+                _ = _android.Refresh();
+            };
+            ops.Children.Add(mk);
+            Children.Add(ops);
+            var dual = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,Auto") };
+            dual.Children.Add(_local); Grid.SetColumn(_local, 0);
+            dual.Children.Add(_android); Grid.SetColumn(_android, 1);
+            var divider = new Border { Width = 2, Background = new SolidColorBrush(Color.FromRgb(80, 80, 80)) };
+            Grid.SetColumn(divider, 2); dual.Children.Add(divider);
+            Children.Add(dual);
+        }
+    }
+
+    /// <summary>程序化确认对话框（破坏性操作二次确认，阻塞等待）。</summary>
+    private static bool ConfirmDialog(string message)
+    {
+        var tcs = new System.Threading.Tasks.TaskCompletionSource<bool>();
+        var dlg = new Window { Title = "确认", Width = 420, Height = 200, WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        var tb = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = message, Margin = new Thickness(14), FontSize = 13 };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,12,14,14) };
+        var no = new Button { Content = "取消" };
+        no.Click += (_, _) => { tcs.TrySetResult(false); dlg.Close(); };
+        var yes = new Button { Content = "确认删除", Margin = new Thickness(6,0,0,0) };
+        yes.Click += (_, _) => { tcs.TrySetResult(true); dlg.Close(); };
+        row.Children.Add(no); row.Children.Add(yes);
+        var panel = new StackPanel(); panel.Children.Add(tb); panel.Children.Add(row);
+        dlg.Content = panel;
+        dlg.Show();
+        _ = tcs.Task.ContinueWith(_ => dlg.Close());
+        dlg.Closed += (_, _) => tcs.TrySetResult(false);
+        return tcs.Task.Result;
+    }
+
+    /// <summary>程序化输入对话框（重命名/新建目录，阻塞等待）。</summary>
+    private static string PromptDialog(string title, string initial)
+    {
+        var tcs = new System.Threading.Tasks.TaskCompletionSource<string>();
+        var dlg = new Window { Title = title, Width = 460, Height = 180, WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        var tb = new TextBox { Text = initial, Watermark = "输入", Margin = new Thickness(14,14,14,6), FontSize = 13 };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,0,14,14) };
+        var cancel = new Button { Content = "取消" };
+        cancel.Click += (_, _) => { tcs.TrySetResult(""); dlg.Close(); };
+        var ok = new Button { Content = "确定", Margin = new Thickness(6,0,0,0) };
+        ok.Click += (_, _) => { tcs.TrySetResult(tb.Text ?? ""); dlg.Close(); };
+        row.Children.Add(cancel); row.Children.Add(ok);
+        var panel = new StackPanel(); panel.Children.Add(tb); panel.Children.Add(row);
+        dlg.Content = panel;
+        dlg.Show();
+        _ = tcs.Task.ContinueWith(_ => dlg.Close());
+        dlg.Closed += (_, _) => tcs.TrySetResult("");
+        return tcs.Task.Result;
+    }
+
+    /// <summary>单栏文件面板（本地或 Android），独立导航。</summary>
+    private sealed class FsPanel : StackPanel
+    {
+        private readonly MainWindow _owner;
+        private readonly bool _isLocal;
+        private readonly ListBox _entries = new() { MinHeight = 160 };
+        private string _current;
+        private string _selected = "";
+
+        public string Current => _current;
+        public string SelectedFullPath => _selected;
+
+        public FsPanel(MainWindow owner, bool isLocal, string header, string initial)
+        {
+            _owner = owner;
+            _isLocal = isLocal;
+            _current = initial;
+            Spacing = 4;
+            Children.Add(new TextBlock { Text = header, FontSize = 14, FontWeight = FontWeight.SemiBold });
+            var pathBox = new TextBox { Text = initial, MinWidth = 200 };
+            Children.Add(pathBox);
+            var navRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            var up = new Button { Content = "↑ 上级" };
+            up.Click += (_, _) => Navigate(Path.GetDirectoryName(_current) ?? (_isLocal ? "" : "/"));
+            navRow.Children.Add(up);
+            var go = new Button { Content = "前往" };
+            go.Click += (_, _) => Navigate(pathBox.Text?.Trim() ?? "");
+            navRow.Children.Add(go);
+            Children.Add(navRow);
+
+            if (!isLocal)
+            {
+                var quick = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+                foreach (var q in new[] { "/sdcard", "/sdcard/DCIM", "/sdcard/Download", "/sdcard/Documents", "/sdcard/Pictures", "/sdcard/Movies", "/sdcard/Music" })
+                {
+                    var b = new Button { Content = q, Margin = new Thickness(0,0,4,0) };
+                    var p = q;
+                    b.Click += (_, _) => Navigate(p);
+                    quick.Children.Add(b);
+                }
+                Children.Add(new TextBlock { Text = "快速目录:" });
+                Children.Add(quick);
+            }
+
+            _entries.ItemTemplate = new FuncDataTemplate<string>((d, _) => new TextBlock { Text = d, FontFamily = new FontFamily("monospace"), FontSize = 12 });
             _entries.SelectionChanged += (_, _) =>
             {
-                if (_entries.SelectedItem is FmEntry sel)
+                if (_entries.SelectedItem is string s)
                 {
-                    _selEntry = sel;
-                    UpdateActionBar();
-                    // 单击目录即进入（更直觉）
-                    if (sel.IsDir) Navigate(sel.FullPath);
+                    var t = s.Trim();
+                    _selected = _current.EndsWith("/") ? _current + t : _current + "/" + t;
                 }
             };
             Children.Add(_entries);
-
-            // ── 选中操作栏（推送/拉取/备份）──
-            _actionBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            Children.Add(_actionBar);
-
-            // ── 本地目录（记忆）──
-            var localRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            _localBox = new TextBox { Watermark = "本地目录", Text = _localDir, MinWidth = 240 };
-            localRow.Children.Add(_localBox);
-            Children.Add(localRow);
-
-            // 启动自动浏览 /sdcard
-            Navigate("/sdcard");
+            Navigate(initial); // 启动自动导航
         }
 
-        private readonly StackPanel _crumb = new() { Orientation = Orientation.Horizontal };
-        private readonly TextBox _search = new();
-        private readonly ListBox _entries = new();
-        private readonly StackPanel _actionBar = new();
-        private readonly TextBox _localBox = new();
-        private int _sortMode; // 0=名称 1=大小 2=时间
-
-        private void UpdateActionBar()
-        {
-            _actionBar.Children.Clear();
-            if (_selEntry == null || _selEntry!.IsDir)
-            {
-                _actionBar.Children.Add(new TextBlock { Text = "选中目录或未选中文件——双击目录进入，单击文件选中", Foreground = new SolidColorBrush(Color.Parse("#888888")), VerticalAlignment = VerticalAlignment.Center });
-                return;
-            }
-            var push = new Button { Content = "推送本地文件到设备" };
-            push.Click += async (_, _) =>
-            {
-                var local = _localBox.Text?.Trim() ?? "";
-                if (local.Length == 0) { _owner.Log("请填写本地文件路径"); return; }
-                if (!File.Exists(local)) { _owner.Log($"本地文件不存在: {local}"); return; }
-                var target = _current.EndsWith("/") ? _current + Path.GetFileName(local) : _current + "/" + Path.GetFileName(local);
-                _owner.Log($"adb push {local} {target} ...");
-                var (ok, o, e) = await DeviceService.PushAsync(local, target);
-                _owner.Log(ok ? $"推送成功:\n{o}" : $"推送失败:\n{o}\n{e}");
-            };
-            _actionBar.Children.Add(push);
-            var pull = new Button { Content = "拉取选中文件" };
-            pull.Click += async (_, _) =>
-            {
-                var local = _localBox.Text?.Trim() ?? "";
-                if (local.Length == 0) { _owner.Log("请填写本地目录"); return; }
-                var target = Path.Combine(local, _selEntry!.Name);
-                _owner.Log($"adb pull {_selEntry!.FullPath} {target} ...");
-                var (ok, o, e) = await DeviceService.PullAsync(_selEntry!.FullPath, target);
-                _owner.Log(ok ? $"拉取成功: {target}" : $"拉取失败: {e}");
-            };
-            _actionBar.Children.Add(pull);
-            var backup = new Button { Content = "备份当前目录" };
-            backup.Click += async (_, _) =>
-            {
-                var local = _localBox.Text?.Trim() ?? "";
-                if (local.Length == 0) { _owner.Log("请填写本地目录"); return; }
-                _owner.Log($"adb pull {_current} {local} ...");
-                var (ok, o, e) = await DeviceService.PullAsync(_current, local);
-                _owner.Log(ok ? $"备份成功:\n{o}" : $"备份失败:\n{e}");
-            };
-            _actionBar.Children.Add(backup);
-        }
-
-        private void ApplyFilter()
-        {
-            var kw = _search.Text?.Trim() ?? "";
-            IEnumerable<FmEntry> view = _allEntries;
-            if (kw.Length > 0)
-                view = view.Where(x => x.Name.Contains(kw, StringComparison.OrdinalIgnoreCase));
-            var sorted = _sortMode switch
-            {
-                1 => view.OrderBy(x => x.Size, new StrNumComparer()).ToList(),
-                2 => view.OrderBy(x => x.Mtime).ToList(),
-                _ => view.OrderBy(x => !x.IsDir).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList(),
-            };
-            _entries.ItemsSource = sorted;
-            _owner.Log($"当前 {_current}：{sorted.Count} 项");
-        }
-
-        private sealed class StrNumComparer : Comparer<string>
-        {
-            public override int Compare(string? a, string? b)
-            {
-                double na = ParseSize(a ?? ""); double nb = ParseSize(b ?? "");
-                return na.CompareTo(nb);
-            }
-            private static double ParseSize(string s)
-            {
-                var parts = s.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length < 2) return 0;
-                if (double.TryParse(parts[0], out var v))
-                {
-                    return parts[1].ToLowerInvariant() switch
-                    {
-                        "kb" => v, "mb" => v * 1024, "gb" => v * 1024 * 1024, _ => v,
-                    };
-                }
-                return 0;
-            }
-        }
-
-        private void RenderBreadcrumb()
-        {
-            _crumb.Children.Clear();
-            var segs = _current.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
-            for (var i = 0; i < segs.Length; i++)
-            {
-                var path = "/" + string.Join("/", segs.Take(i + 1));
-                var btn = new Button { Content = segs[i], Margin = new Thickness(0,0,2,0) };
-                var p = path;
-                btn.Click += (_, _) => Navigate(p);
-                _crumb.Children.Add(btn);
-                if (i < segs.Length - 1) _crumb.Children.Add(new TextBlock { Text = " › ", VerticalAlignment = VerticalAlignment.Center });
-            }
-            if (segs.Length == 0) _crumb.Children.Add(new TextBlock { Text = "/" });
-        }
+        public Task Refresh() { Navigate(_current); return Task.CompletedTask; }
 
         private async void Navigate(string dir)
         {
             if (string.IsNullOrWhiteSpace(dir)) return;
-            _owner.Log($"adb shell ls -la {dir} ...");
-            var (ok, o, e) = await DeviceService.ShellAsync($"ls -la {dir}");
-            if (!ok) { _owner.Log($"读取失败:\n{e}"); return; }
-            var entries = new List<FmEntry>();
-            var lines = o.Split('\n').Where(l => !string.IsNullOrWhiteSpace(l)).ToList();
-            foreach (var line in lines)
+            if (_isLocal)
             {
-                var t = line.Trim();
-                if (t.Length == 0 || t.StartsWith("total")) continue;
-                var parts = t.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length < 8) continue;
-                var name = string.Join(" ", parts.Skip(7));
-                if (name == "." || name == "..") continue;
-                var isDir = parts[0].StartsWith("d");
-                var size = parts[4];
-                var mtime = parts.Length > 6 ? parts[5] + " " + parts[6] : parts[5];
-                var full = dir.EndsWith("/") ? dir + name : dir + "/" + name;
-                entries.Add(new FmEntry(name, size, mtime, isDir, full));
+                if (!Directory.Exists(dir)) { _owner.Log($"本地目录不存在: {dir}"); return; }
+                _current = dir;
+                var entries = new List<string>();
+                try { foreach (var e in Directory.EnumerateFileSystemEntries(dir)) { var n = Path.GetFileName(e); if (n == "." || n == "..") continue; entries.Add((Directory.Exists(e) ? "[D] " : "[F] ") + n); } }
+                catch (Exception ex) { _owner.Log($"读取失败: {ex.Message}"); }
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => { _entries.ItemsSource = entries; _owner.Log($"本地 {dir}：{entries.Count} 项"); });
             }
-            _current = dir;
-            _allEntries = entries;
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            else
             {
-                _localBox.Text = _localDir;
-                RenderBreadcrumb();
-                ApplyFilter();
-                _selEntry = null;
-                UpdateActionBar();
-            });
+                _owner.Log($"adb shell ls -la {dir} ...");
+                var (ok, o, e) = await DeviceService.ShellAsync($"ls -la {dir}");
+                if (!ok) { _owner.Log($"读取失败:\n{e}"); return; }
+                var entries = new List<string>();
+                foreach (var line in o.Split('\n'))
+                {
+                    var t = line.Trim();
+                    if (t.Length == 0 || t.StartsWith("total")) continue;
+                    var parts = t.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length < 8) continue;
+                    var name = string.Join(" ", parts.Skip(7));
+                    if (name == "." || name == "..") continue;
+                    entries.Add((parts[0].StartsWith("d") ? "[D] " : "[F] ") + name);
+                }
+                _current = dir;
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => { _entries.ItemsSource = entries; _owner.Log($"Android {dir}：{entries.Count} 项"); });
+            }
         }
-    }    // ───────────────────────── Super工具（OFP解包/Super合并/Super制作）─────────────────────────
+    }
+
+    // ───────────────────────── Super工具（OFP解包/Super合并/Super制作）─────────────────────────
     private sealed class SuperToolsPage : StackPanel
     {
         private readonly MainWindow _owner;
