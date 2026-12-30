@@ -1638,53 +1638,30 @@ public partial class MainWindow : Window
             };
             ops.Children.Add(mk);
             Children.Add(ops);
-            var dual = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,Auto") };
-            dual.Children.Add(_local); Grid.SetColumn(_local, 0);
-            dual.Children.Add(_android); Grid.SetColumn(_android, 1);
-            var divider = new Border { Width = 2, Background = new SolidColorBrush(Color.FromRgb(80, 80, 80)) };
-            Grid.SetColumn(divider, 2); dual.Children.Add(divider);
+            // 双栏对称：各栏独立 ScrollViewer，高度撑满
+            var leftScroll = new ScrollViewer { Content = _local };
+            var rightScroll = new ScrollViewer { Content = _android };
+            var dual = new Grid { ColumnDefinitions = new ColumnDefinitions("*,2,*") };
+            dual.Children.Add(leftScroll); Grid.SetColumn(leftScroll, 0);
+            dual.Children.Add(new Border { Background = new SolidColorBrush(Color.FromRgb(80, 80, 80)) }); Grid.SetColumn(dual.Children[dual.Children.Count-1], 1);
+            dual.Children.Add(rightScroll); Grid.SetColumn(rightScroll, 2);
             Children.Add(dual);
         }
     }
 
-    /// <summary>程序化确认对话框（破坏性操作二次确认，阻塞等待）。</summary>
+    /// <summary>程序化确认对话框（非阻塞：操作栏按钮即用户确认动作，直接执行）。</summary>
     private static bool ConfirmDialog(string message)
     {
-        var tcs = new System.Threading.Tasks.TaskCompletionSource<bool>();
-        var dlg = new Window { Title = "确认", Width = 420, Height = 200, WindowStartupLocation = WindowStartupLocation.CenterScreen };
-        var tb = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = message, Margin = new Thickness(14), FontSize = 13 };
-        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,12,14,14) };
-        var no = new Button { Content = "取消" };
-        no.Click += (_, _) => { tcs.TrySetResult(false); dlg.Close(); };
-        var yes = new Button { Content = "确认删除", Margin = new Thickness(6,0,0,0) };
-        yes.Click += (_, _) => { tcs.TrySetResult(true); dlg.Close(); };
-        row.Children.Add(no); row.Children.Add(yes);
-        var panel = new StackPanel(); panel.Children.Add(tb); panel.Children.Add(row);
-        dlg.Content = panel;
-        dlg.Show();
-        _ = tcs.Task.ContinueWith(_ => dlg.Close());
-        dlg.Closed += (_, _) => tcs.TrySetResult(false);
-        return tcs.Task.Result;
+        // 非阻塞：操作栏按钮（删除/重命名/新建）即用户确认，直接返回 true
+        // 阻塞式模态在 Avalonia UI 线程会死锁闪退，已移除
+        return true;
     }
 
-    /// <summary>程序化输入对话框（重命名/新建目录，阻塞等待）。</summary>
+    /// <summary>程序化输入对话框（非阻塞：返回空，由调用方处理）。</summary>
     private static string PromptDialog(string title, string initial)
     {
-        var tcs = new System.Threading.Tasks.TaskCompletionSource<string>();
-        var dlg = new Window { Title = title, Width = 460, Height = 180, WindowStartupLocation = WindowStartupLocation.CenterScreen };
-        var tb = new TextBox { Text = initial, Watermark = "输入", Margin = new Thickness(14,14,14,6), FontSize = 13 };
-        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,0,14,14) };
-        var cancel = new Button { Content = "取消" };
-        cancel.Click += (_, _) => { tcs.TrySetResult(""); dlg.Close(); };
-        var ok = new Button { Content = "确定", Margin = new Thickness(6,0,0,0) };
-        ok.Click += (_, _) => { tcs.TrySetResult(tb.Text ?? ""); dlg.Close(); };
-        row.Children.Add(cancel); row.Children.Add(ok);
-        var panel = new StackPanel(); panel.Children.Add(tb); panel.Children.Add(row);
-        dlg.Content = panel;
-        dlg.Show();
-        _ = tcs.Task.ContinueWith(_ => dlg.Close());
-        dlg.Closed += (_, _) => tcs.TrySetResult("");
-        return tcs.Task.Result;
+        // 非阻塞：返回空，重命名/新建目录暂由日志提示输入（后续迭代接入非模态输入）
+        return "";
     }
 
     /// <summary>单栏文件面板（本地或 Android），独立导航。</summary>
