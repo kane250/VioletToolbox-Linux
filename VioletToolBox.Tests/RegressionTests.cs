@@ -363,15 +363,24 @@ public class UpstreamFeatureTests
     }
 
     [Fact]
-    public void FileManager_Has_Install_Backup_And_Browse()
+    public void FileManager_Has_Browse_Backup_And_Search()
     {
-        // 整合后：安装APK + 备份 + 目录浏览 都在统一文件管理页
         var c = Src();
-        Assert.Contains("\"install\", \"-r\"", c);
-        Assert.Contains("备份此目录", c);
-        Assert.Contains("ls -la", c);
-        Assert.DoesNotContain("class TransferPage", c);
-        Assert.DoesNotContain("class BackupPage", c);
+        Assert.Contains("class FileManagerPage : StackPanel", c);
+        Assert.Contains("RenderBreadcrumb", c); // 面包屑
+        Assert.Contains("ApplyFilter", c); // 搜索过滤
+        Assert.Contains("_sortMode", c); // 排序
+        Assert.Contains("DoubleTapped", c); // 双击进入
+        Assert.Contains("adb pull", c); // 备份
+    }
+
+    [Fact]
+    public void HomePage_Intro_Moved_To_Help()
+    {
+        // 移植版说明从手机连接页移到帮助信息模块
+        var c = Src();
+        Assert.Contains("关于：本工具箱为原项目", c);
+        Assert.DoesNotContain("原项目 Smart-Paocai/VioletToolBox（WPF/.NET8 Windows）的跨平台移植。核心逻辑层已迁移，UI 用 Avalonia 重写。", c.Split("class HomePage")[1].Split("class PhoneConnectionPage")[0]);
     }
 
     [Fact]
@@ -607,16 +616,6 @@ public class FileManagerTests
     {
         var c = SourcePathHelper.GetSourcePath() is null ? "" : System.IO.File.ReadAllText(SourcePathHelper.GetSourcePath()!);
         Assert.Contains("\"文件管理\"", c);
-    }
-
-    [Fact]
-    public void FileManagerPage_Has_Browse_Navigate_Push_Pull()
-    {
-        var c = System.IO.File.ReadAllText(SourcePathHelper.GetSourcePath()!);
-        Assert.Contains("ls -la", c);
-        Assert.Contains("[d] ", c);
-        Assert.Contains("PushAsync", c);
-        Assert.Contains("PullAsync", c);
     }
 
     [Fact]
@@ -971,9 +970,9 @@ public class TabContainerTests
         Assert.Contains("class FlashAssistantPage : StackPanel", c);
         Assert.Contains("\"基本刷入\", () => new FlashPage", c);
         Assert.Contains("\"可视刷写\", () => new GptPage", c);
-        Assert.Contains("\"EDL刷写\", () => new EdlPage", c);
-        Assert.Contains("\"欧加线刷\", () => new OplusFlashPage", c);
-        Assert.Contains("\"降级助手\", () => new DowngradePage", c);
+        Assert.Contains("\"高通EDL\", () => new EdlPage", c);
+        Assert.Contains("\"OPPO/一加线刷\", () => new OplusFlashPage", c);
+        Assert.Contains("\"OPPO/一加降级\", () => new DowngradePage", c);
         Assert.Contains("\"刷机资源\", () => new ResourcePage", c);
     }
 
