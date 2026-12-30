@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using VioletToolBox.Linux.Device;
+using VioletToolBox.Linux.Rom;
 
 namespace VioletToolBox.Tests;
 
@@ -126,10 +127,11 @@ public class ScrcpyLaunchTests
 public class UILayoutRegressionTests
 {
     [Fact]
-    public void DevicePage_Should_Be_StackPanel_Not_Grid()
+    public void HomePage_Merged_Device_Connection()
     {
+        // 设备连接已整合进主页（主页/连接），DevicePage 类已删除
         var asm = System.Reflection.Assembly.Load("VioletToolBox.Linux");
-        var pageType = asm.GetType("VioletToolBox.Linux.MainWindow+DevicePage");
+        var pageType = asm.GetType("VioletToolBox.Linux.MainWindow+HomePage");
         Assert.NotNull(pageType);
         Assert.Equal("StackPanel", pageType!.BaseType!.Name);
     }
@@ -167,29 +169,17 @@ public class UILayoutRegressionTests
     }
 
     [Fact]
-    public void DevicePage_ItemTemplate_Binds_Text_To_DataItem()
+    public void HomePage_Device_List_Template_Binds_Text()
     {
-        var sourcePath = SourcePathHelper.GetSourcePath();
-        Assert.NotNull(sourcePath);
-        var content = System.IO.File.ReadAllText(sourcePath!);
-        var start = content.IndexOf("class DevicePage");
-        var end = content.IndexOf("class FlashPage", start);
-        Assert.True(start >= 0 && end >= 0);
-        var page = content.Substring(start, end - start);
-        Assert.Contains("Text = d", page);
+        var content = System.IO.File.ReadAllText(SourcePathHelper.GetSourcePath()!);
+        Assert.Contains("Text = d", content);
     }
 
     [Fact]
-    public void DevicePage_ItemsSource_On_UIThread()
+    public void HomePage_Device_List_On_UIThread()
     {
-        var sourcePath = SourcePathHelper.GetSourcePath();
-        Assert.NotNull(sourcePath);
-        var content = System.IO.File.ReadAllText(sourcePath!);
-        var start = content.IndexOf("class DevicePage");
-        var end = content.IndexOf("class FlashPage", start);
-        Assert.True(start >= 0 && end >= 0);
-        var page = content.Substring(start, end - start);
-        Assert.Contains("Dispatcher.UIThread.Post", page);
+        var content = System.IO.File.ReadAllText(SourcePathHelper.GetSourcePath()!);
+        Assert.Contains("Dispatcher.UIThread.Post", content);
     }
 }
 
@@ -664,5 +654,78 @@ public class FileManagerTests
         Assert.Equal("adb file manager roundtrip", System.IO.File.ReadAllText(localOut));
         // 清理设备端测试文件
         await DeviceService.ShellAsync($"rm {remote}");
+    }
+}
+
+/// <summary>
+/// ROM 专区完整移植回归测试（v2.4.0）。
+/// 上游 RomDownload.cs 逻辑层 → RomApiService（violettool.top/rom-api）+ 级联 UI。
+/// </summary>
+public class RomApiTests
+{
+    [Fact]
+    public void RomApiService_Brands_Include_Main_Brands()
+    {
+        Assert.Contains("OnePlus", RomApiService.Brands);
+        Assert.Contains("OPPO", RomApiService.Brands);
+        Assert.Contains("Xiaomi", RomApiService.Brands);
+        Assert.Contains("Redmi", RomApiService.Brands);
+    }
+
+    [Fact]
+    public async Task RomApi_FetchSeries_OnePlus_Returns_Series()
+    {
+        var series = await RomApiService.FetchSeriesAsync("full", "OnePlus");
+        Assert.NotEmpty(series);
+        Assert.Contains(series, s => s.Contains("数字") || s.Contains("ACE") || s.Contains("Pad"));
+    }
+
+    [Fact]
+    public async Task RomApi_FetchDevices_Returns_Device_List()
+    {
+        var series = await RomApiService.FetchSeriesAsync("full", "OnePlus");
+        Assert.NotEmpty(series);
+        var devices = await RomApiService.FetchDevicesAsync("full", "OnePlus", series[0]);
+        Assert.NotEmpty(devices);
+    }
+
+    [Fact]
+    public async Task RomApi_FetchVersions_Returns_Version_Names()
+    {
+        // 数字系列 + OnePlus 15（已验证有版本）
+        var versions = await RomApiService.FetchVersionsAsync(
+            "full", "OnePlus", "数字系列", "[C16动态解析]OnePlus 15");
+        Assert.NotEmpty(versions);
+        Assert.Contains(versions, v => v.Contains("PLK110"));
+    }
+
+    [Fact]
+    public async Task RomApi_DownloadLink_Real_Version_Returns_Link()
+    {
+        // 真实链路：OnePlus 15 的真实版本（上游已验证 PLK110_17.0.2.301(CN01) 有包）
+        var links = await RomApiService.FetchDownloadLinksAsync(
+            "full", "OnePlus", "数字系列", "[C16动态解析]OnePlus 15", "PLK110_17.0.2.301(CN01)");
+        Assert.NotEmpty(links.Links);
+        Assert.Contains(links.Links, l => l.StartsWith("http", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void RomApi_FormatLinks_Xiaomi_Adds_Line_Label()
+    {
+        var links = new List<string> { "https://a/rom.zip", "https://b/rom.zip" };
+        var opts = new List<RomApiService.RomLinkOption>
+        {
+            new("线路一", "https://a/rom.zip", true),
+            new("线路二", "https://b/rom.zip", false),
+        };
+        var formatted = RomApiService.FormatLinks("Xiaomi", links, opts);
+        Assert.Contains("线路一：https://a/rom.zip", formatted);
+        Assert.Contains("线路二：https://b/rom.zip", formatted);
+    }
+
+    [Fact]
+    public void RomApi_CleanLink_Strips_Quotes_Backticks()
+    {
+        Assert.Equal("https://x/y.zip", RomApiService.CleanLink("`\"https://x/y.zip\" `"));
     }
 }

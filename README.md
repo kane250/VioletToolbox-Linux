@@ -31,7 +31,7 @@
 | 应用管理 | pm list / 冻结 / 解冻 / 提取 APK / 卸载 / 清数据 |
 | Payload | payload-dumper-go：-l 列分区 / -o 解包 |
 | 备份助手 | adb pull 目录备份 |
-| ROM 专区 | aria2c ROM 下载 |
+| ROM 专区 | 完整移植：官方目录 API 级联（包类型/品牌/系列/设备/版本）+ 多线路链接 + aria2c 断点续传 |
 
 ## 构建与安装
 

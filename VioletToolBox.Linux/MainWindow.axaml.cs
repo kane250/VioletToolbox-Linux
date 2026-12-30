@@ -12,6 +12,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using VioletToolBox.Linux.Device;
+using VioletToolBox.Linux.Rom;
 
 namespace VioletToolBox.Linux;
 
@@ -19,7 +20,7 @@ public partial class MainWindow : Window
 {
     private static readonly string[] Pages =
     {
-        "主页", "设备连接", "投屏", "基本刷入", "可视刷写",
+        "主页/连接", "投屏/远控", "基本刷入", "可视刷写",
         "欧加线刷", "EDL刷写", "降级助手", "模块专区", "断点续传",
         "文件传输", "脱机修补", "应用管理", "Payload", "备份助手", "ROM专区",
         "文件管理",
@@ -54,7 +55,7 @@ public partial class MainWindow : Window
                 void D(string m) => System.IO.File.AppendAllText("/tmp/violet-test.log", $"[{DateTime.Now:HH:mm:ss.fff}] {m}\n");
                 D("test start");
                 await Task.Delay(1200);
-                await Dispatcher.UIThread.InvokeAsync(() => { NavList.SelectedIndex = 2; ShowPage(2); });
+                await Dispatcher.UIThread.InvokeAsync(() => { NavList.SelectedIndex = 1; ShowPage(1); });
                 D("switched to page 2");
                 await Task.Delay(500);
                 await Dispatcher.UIThread.InvokeAsync(() =>
@@ -99,22 +100,21 @@ public partial class MainWindow : Window
         PageHost.Children.Add(idx switch
         {
             0 => new HomePage(this),
-            1 => new DevicePage(this),
-            2 => new ScreenPage(this),
-            3 => new FlashPage(this),
-            4 => new GptPage(this),
-            5 => new OplusFlashPage(this),
-            6 => new EdlPage(this),
-            7 => new DowngradePage(this),
-            8 => new ModulePage(this),
-            9 => new ResumePage(this),
-            10 => new TransferPage(this),
-            11 => new AvbPage(this),
-            12 => new AppMgmtPage(this),
-            13 => new PayloadPage(this),
-            14 => new BackupPage(this),
-            15 => new RomPage(this),
-            16 => new FileManagerPage(this),
+            1 => new ScreenPage(this),
+            2 => new FlashPage(this),
+            3 => new GptPage(this),
+            4 => new OplusFlashPage(this),
+            5 => new EdlPage(this),
+            6 => new DowngradePage(this),
+            7 => new ModulePage(this),
+            8 => new ResumePage(this),
+            9 => new TransferPage(this),
+            10 => new AvbPage(this),
+            11 => new AppMgmtPage(this),
+            12 => new PayloadPage(this),
+            13 => new BackupPage(this),
+            14 => new RomPage(this),
+            15 => new FileManagerPage(this),
             _ => new TextBlock { Text = "未知页面" },
         });
     }
@@ -136,15 +136,15 @@ public partial class MainWindow : Window
     {
         public HomePage(MainWindow owner)
         {
-            Spacing = 12;
+            Spacing = 8;
             Children.Add(new TextBlock { Text = "紫罗兰工具箱 · Linux 移植版", FontSize = 18, FontWeight = FontWeight.SemiBold });
             Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "原项目 Smart-Paocai/VioletToolBox（WPF/.NET8 Windows）的跨平台移植。核心逻辑层已迁移，UI 用 Avalonia 重写。" });
-            var tools = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "adb: …    fastboot: …" };
+
+            // 自动检测 adb / fastboot（启动即检测，无需点击）
+            var tools = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "正在检测 adb / fastboot ..." };
             Children.Add(tools);
-            var btn = new Button { Content = "检测 adb / fastboot 环境", HorizontalAlignment = HorizontalAlignment.Left };
-            btn.Click += async (_, _) =>
+            _ = Task.Run(async () =>
             {
-                owner.Log("开始检测 adb / fastboot ...");
                 var (adb, fb) = await DeviceService.CheckToolsAsync();
                 owner.Log(adb ? "adb 可用" : "adb 未安装（sudo pacman -S android-tools）");
                 owner.Log(fb ? "fastboot 可用" : "fastboot 未安装");
@@ -153,23 +153,25 @@ public partial class MainWindow : Window
                     tools.Text = $"adb: {(adb ? "✓" : "✗")}    fastboot: {(fb ? "✓" : "✗")}";
                     owner.SetStatus(adb ? "adb 就绪" : "缺少 adb");
                 });
-            };
-            Children.Add(btn);
-        }
-    }
+            });
 
-    // ───────────────────────── 设备连接 ─────────────────────────
-    private sealed class DevicePage : StackPanel
-    {
-        public DevicePage(MainWindow owner)
-        {
-            Spacing = 8;
-            Margin = new Thickness(0,4,0,4);
-
+            // ── 设备连接（整合自原设备连接页）──
+            Children.Add(new TextBlock { Text = "已连接设备：", FontSize = 14, FontWeight = FontWeight.SemiBold });
             var list = new ListBox();
             list.ItemTemplate = new FuncDataTemplate<string>((d, _) => new TextBlock { Text = d, FontFamily = new FontFamily("monospace") });
             Children.Add(list);
-
+            // 启动时自动加载设备列表（无需点击）
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(800); // 等 adb/fastboot 自动检测完成
+                var devices = await DeviceService.GetDevicesAsync();
+                var items = devices.Select(d => $"{d.Serial}\t{d.State}").ToList();
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    list.ItemsSource = items;
+                    owner.Log(devices.Count == 0 ? "未检测到设备（请确认 USB 调试已开启）" : $"启动检测到 {devices.Count} 台设备");
+                });
+            });
             var refresh = new Button { Content = "刷新设备列表" };
             refresh.Click += async (_, _) =>
             {
@@ -184,7 +186,7 @@ public partial class MainWindow : Window
             };
             Children.Add(refresh);
 
-            // 上游·快捷重启：system / recovery / fastboot / edl / sideload
+            // 快捷重启
             Children.Add(new TextBlock { Text = "快捷重启：" });
             var rebootRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             foreach (var (label, mode) in new[]
@@ -194,7 +196,7 @@ public partial class MainWindow : Window
             })
             {
                 var rb = new Button { Content = label };
-                var m = mode; // 闭包捕获
+                var m = mode;
                 rb.Click += async (_, _) =>
                 {
                     var argv = m.Length == 0 ? new[] { "reboot" } : new[] { "reboot", m };
@@ -206,7 +208,7 @@ public partial class MainWindow : Window
             }
             Children.Add(rebootRow);
 
-            // 上游·无线调试：tcpip / connect / disconnect
+            // 无线调试
             Children.Add(new TextBlock { Text = "无线调试：" });
             var wirelessRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             var tcpip = new Button { Content = "开启无线ADB(5555)" };
@@ -239,6 +241,7 @@ public partial class MainWindow : Window
             Children.Add(connectBtn);
         }
     }
+
 
     // ───────────────────────── 投屏 ─────────────────────────
     private sealed class ScreenPage : StackPanel
@@ -275,7 +278,7 @@ public partial class MainWindow : Window
             Children.Add(new TextBlock
             {
                 TextWrapping = TextWrapping.Wrap,
-                Text = "鼠标操作说明：左键=触摸点击，右键=返回，中键=Home，滚轮=上下滑动，按住左键拖动=滑动。\n默认 uhid 模式经内核虚拟设备注入（MIUI 兼容）；投屏窗口自动置顶（--always-on-top）。",
+                Text = "鼠标操作说明：左键=触摸点击，右键=返回，中键=Home，滚轮=上下滑动，按住左键拖动=滑动。\n默认 uhid 模式经内核虚拟设备注入（MIUI 兼容）；投屏窗口自动置顶（--always-on-top）。\n★ 鼠标被投屏窗口捕获时，按住 Alt（或 Super/Win 键）临时释放鼠标控制权回到 PC；松开 Alt 重新捕获。",
                 FontSize = 12,
                 Foreground = new SolidColorBrush(Color.Parse("#888888")),
             });
@@ -1091,43 +1094,182 @@ public partial class MainWindow : Window
     // ───────────────────────── ROM专区（简化版）─────────────────────────
     private sealed class RomPage : StackPanel
     {
+        private readonly MainWindow _owner;
+        private readonly ComboBox _pkgType = new() { ItemsSource = new[] { "全量包", "售后包" }, SelectedIndex = 0, MinWidth = 200 };
+        private readonly ComboBox _brand = new() { MinWidth = 200 };
+        private readonly ComboBox _series = new() { MinWidth = 200 };
+        private readonly ComboBox _device = new() { MinWidth = 200 };
+        private readonly ComboBox _version = new() { MinWidth = 200 };
+        private readonly ListBox _links = new() { MinHeight = 120 };
+        private readonly TextBox _dir = new() { Watermark = "保存目录，如 /home/you/下载" };
+
         public RomPage(MainWindow owner)
         {
+            _owner = owner;
             Spacing = 8;
-            Children.Add(new TextBlock { Text = "ROM专区（简化版：下载）", FontSize = 16, FontWeight = FontWeight.SemiBold });
-            Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "原 RomDownload.cs（4573 行 WPF 耦合）未完整移植；本页提供通用 ROM 下载（aria2c 16 线程断点续传）。" });
-            var url = new TextBox { Watermark = "ROM 下载 URL" };
-            var dir = new TextBox { Watermark = "保存目录" };
-            Children.Add(url); Children.Add(dir);
-            var dl = new Button { Content = "下载" };
-            dl.Click += (_, _) =>
+            Children.Add(new TextBlock { Text = "ROM专区（完整移植：官方目录 API + 断点续传）", FontSize = 16, FontWeight = FontWeight.SemiBold });
+
+            // 步骤1：包类型 + 品牌
+            var row1 = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            row1.Children.Add(new TextBlock { Text = "包类型:", VerticalAlignment = VerticalAlignment.Center });
+            row1.Children.Add(_pkgType);
+            row1.Children.Add(new TextBlock { Text = "品牌:", VerticalAlignment = VerticalAlignment.Center });
+            row1.Children.Add(_brand);
+            Children.Add(row1);
+
+            // 步骤2：系列
+            var row2 = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            row2.Children.Add(new TextBlock { Text = "系列:", VerticalAlignment = VerticalAlignment.Center });
+            row2.Children.Add(_series);
+            Children.Add(row2);
+
+            // 步骤3：设备
+            var row3 = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            row3.Children.Add(new TextBlock { Text = "设备:", VerticalAlignment = VerticalAlignment.Center });
+            row3.Children.Add(_device);
+            Children.Add(row3);
+
+            // 步骤4：版本
+            var row4 = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            row4.Children.Add(new TextBlock { Text = "版本:", VerticalAlignment = VerticalAlignment.Center });
+            row4.Children.Add(_version);
+            Children.Add(row4);
+
+            // 级联事件
+            _pkgType.SelectionChanged += (_, _) => LoadBrands();
+            _brand.SelectionChanged += (_, _) => LoadSeries();
+            _series.SelectionChanged += (_, _) => LoadDevices();
+            _device.SelectionChanged += (_, _) => LoadVersions();
+            _links.SelectionChanged += (_, _) =>
             {
-                if (string.IsNullOrWhiteSpace(url.Text) || string.IsNullOrWhiteSpace(dir.Text)) { owner.Log("请填写 URL 与目录"); return; }
-                owner.Log($"aria2c 下载 {url.Text}");
-                _ = RunAria2Rom(owner, url.Text ?? "", dir.Text ?? "");
+                if (_links.SelectedItem is string s) _dir.Text = Path.GetDirectoryName(s) ?? "";
+            };
+
+            // 加载品牌
+            _brand.ItemsSource = RomApiService.Brands;
+
+            var loadLinks = new Button { Content = "获取下载链接" };
+            loadLinks.Click += async (_, _) =>
+            {
+                if (_device.SelectedIndex < 0 || _version.SelectedIndex < 0)
+                { _owner.Log("请先选择 品牌 → 系列 → 设备 → 版本"); return; }
+                var brand = _brand.SelectedItem?.ToString() ?? "";
+                var series = _series.SelectedItem?.ToString() ?? "";
+                var device = _device.SelectedItem?.ToString() ?? "";
+                var version = _version.SelectedItem?.ToString() ?? "";
+                _owner.Log($"查询下载链接: {brand} {series} {device} {version} ...");
+                try
+                {
+                    var pkgType = _pkgType.SelectedIndex == 1 ? "afterSales" : "full";
+                    var result = await RomApiService.FetchDownloadLinksAsync(pkgType, brand, series, device, version);
+                    // 小米/红米显示线路标签；其余显示纯链接
+                    var formatted = RomApiService.FormatLinks(brand, result.Links, result.LinkOptions);
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                    {
+                        _links.ItemsSource = formatted.Split('\n').Where(l => !string.IsNullOrWhiteSpace(l)).ToList();
+                        _owner.Log($"共 {result.Links.Count} 条链接");
+                    });
+                }
+                catch (Exception ex) { _owner.Log($"查询失败: {ex.Message}"); }
+            };
+            Children.Add(loadLinks);
+
+            _links.ItemTemplate = new FuncDataTemplate<string>((d, _) => new TextBlock { Text = d, FontFamily = new FontFamily("monospace"), FontSize = 12 });
+            Children.Add(new TextBlock { Text = "下载链接（点击选中后下载）：" });
+            Children.Add(_links);
+
+            Children.Add(_dir);
+            var dl = new Button { Content = "下载选中链接（aria2c 16线程断点续传）" };
+            dl.Click += async (_, _) =>
+            {
+                if (_links.SelectedItem is not string url) { _owner.Log("请先在列表选择链接"); return; }
+                var dir = _dir.Text?.Trim() ?? "";
+                if (dir.Length == 0) { _owner.Log("请填写保存目录"); return; }
+                var name = RomApiService.CleanLink(url.Split(':').LastOrDefault()?.Trim() ?? url);
+                var target = Path.Combine(dir, string.IsNullOrWhiteSpace(name) ? "rom.zip" : name);
+                _owner.Log($"aria2c 下载 {url}");
+                try
+                {
+                    Directory.CreateDirectory(dir);
+                    var psi = new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = "aria2c", UseShellExecute = false,
+                        RedirectStandardError = true, CreateNoWindow = true,
+                    };
+                    psi.ArgumentList.Add("-x16"); psi.ArgumentList.Add("-c");
+                    psi.ArgumentList.Add("-d"); psi.ArgumentList.Add(dir);
+                    psi.ArgumentList.Add("-o"); psi.ArgumentList.Add(Path.GetFileName(target));
+                    psi.ArgumentList.Add(url);
+                    using var p = System.Diagnostics.Process.Start(psi);
+                    var err = await p.StandardError.ReadToEndAsync();
+                    await p.WaitForExitAsync();
+                    _owner.Log(p.ExitCode == 0 ? $"下载完成: {target}" : $"下载失败: {err}");
+                }
+                catch (Exception ex) { _owner.Log($"启动失败: {ex.Message}（确认已安装 aria2）"); }
             };
             Children.Add(dl);
         }
 
-        private static async Task RunAria2Rom(MainWindow owner, string url, string dir)
+        private async void LoadBrands()
         {
+            _brand.ItemsSource = RomApiService.Brands;
+        }
+
+        private async void LoadSeries()
+        {
+            if (_brand.SelectedIndex < 0) return;
+            var pkgType = _pkgType.SelectedIndex == 1 ? "afterSales" : "full";
+            var brand = _brand.SelectedItem?.ToString() ?? "";
+            _owner.Log($"加载系列: {brand} ...");
             try
             {
-                Directory.CreateDirectory(dir);
-                var psi = new System.Diagnostics.ProcessStartInfo
+                var series = await RomApiService.FetchSeriesAsync(pkgType, brand);
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 {
-                    FileName = "aria2c", UseShellExecute = false,
-                    RedirectStandardError = true, CreateNoWindow = true,
-                };
-                psi.ArgumentList.Add("-x16"); psi.ArgumentList.Add("-c");
-                psi.ArgumentList.Add("-d"); psi.ArgumentList.Add(dir);
-                psi.ArgumentList.Add(url);
-                using var p = System.Diagnostics.Process.Start(psi);
-                var err = await p.StandardError.ReadToEndAsync();
-                await p.WaitForExitAsync();
-                owner.Log(p.ExitCode == 0 ? "下载完成" : $"下载失败: {err}");
+                    _series.ItemsSource = series;
+                    _series.SelectedIndex = -1;
+                });
             }
-            catch (Exception ex) { owner.Log($"启动失败: {ex.Message}（确认已安装 aria2）"); }
+            catch (Exception ex) { _owner.Log($"系列加载失败: {ex.Message}"); }
+        }
+
+        private async void LoadDevices()
+        {
+            if (_series.SelectedIndex < 0) return;
+            var pkgType = _pkgType.SelectedIndex == 1 ? "afterSales" : "full";
+            var brand = _brand.SelectedItem?.ToString() ?? "";
+            var series = _series.SelectedItem?.ToString() ?? "";
+            _owner.Log($"加载设备: {brand} {series} ...");
+            try
+            {
+                var devices = await RomApiService.FetchDevicesAsync(pkgType, brand, series);
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    _device.ItemsSource = devices;
+                    _device.SelectedIndex = -1;
+                });
+            }
+            catch (Exception ex) { _owner.Log($"设备加载失败: {ex.Message}"); }
+        }
+
+        private async void LoadVersions()
+        {
+            if (_device.SelectedIndex < 0) return;
+            var pkgType = _pkgType.SelectedIndex == 1 ? "afterSales" : "full";
+            var brand = _brand.SelectedItem?.ToString() ?? "";
+            var series = _series.SelectedItem?.ToString() ?? "";
+            var device = _device.SelectedItem?.ToString() ?? "";
+            _owner.Log($"加载版本: {brand} {series} {device} ...");
+            try
+            {
+                var versions = await RomApiService.FetchVersionsAsync(pkgType, brand, series, device);
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    _version.ItemsSource = versions;
+                    _version.SelectedIndex = -1;
+                });
+            }
+            catch (Exception ex) { _owner.Log($"版本加载失败: {ex.Message}"); }
         }
     }
 

@@ -54,3 +54,12 @@
 - **根因**：选项列表改为 uhid(0)/sdk(1)/disabled(2) 后，模式映射仍是旧逻辑（SelectedIndex==1→uhid），导致默认 uhid(0) 被映射成 sdk——已安装版实际启动 `--mouse=sdk`（被 MIUI 拦截），控制失效
 - 修复映射：`0→uhid 1→sdk 2→disabled`，与列表顺序一致
 - 真机验证：修复后按钮路径启动参数确认为 `--mouse=uhid --keyboard=uhid`
+
+## v2.4.0（2026-12-30）
+
+### ROM 专区完整移植
+- 移植上游 RomDownload.cs 逻辑层 → `Core/Rom/RomApiService.cs`（violettool.top/rom-api 四端点：series/devices/versions/download-link）
+- RomPage 重写：完整级联 UI（包类型→品牌→系列→设备→版本→链接列表→aria2c 断点续传下载）
+- 小米/红米线路标签输出（FormatLinks 移植）、链接清洗（CleanLink）
+- 修复 JsonSerializer 缺 PropertyNameCaseInsensitive 选项 bug（小写 items ↔ Items 不匹配 → 空列表）
+- 59 项测试通过（含真实 API 链路：OnePlus 15 真实版本返回真实下载链接）
