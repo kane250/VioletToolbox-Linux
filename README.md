@@ -26,10 +26,8 @@
 | 降级助手 | DowngradeTool 逻辑层 + 设备检测（完整降级需手机 App 配合） |
 | 模块专区 | Root 管理器自动识别（Magisk/KernelSU/APatch）+ adb push + magisk --install-module |
 | 应用管理 | pm list / 冻结 / 解冻 / 提取 APK / 卸载 / 清数据 |
-| 文件传输 | adb push/pull + 批量安装 APK + 读取内部存储 |
-| 文件管理 | adb 浏览设备目录、进入子目录、推送/拉取 |
+| 文件管理 | 整合页：目录浏览（进入子目录）+ 单文件 push/pull + 批量装 APK + 整目录备份 |
 | Payload | payload-dumper-go：-l 列分区 / -o 解包 |
-| 备份助手 | adb pull 目录备份 |
 | 断点续传 | aria2c 16 线程断点续传 |
 | ROM专区 | 完整移植：官方目录 API 级联（包类型/品牌/系列/设备/版本）+ 多线路链接 + aria2c 断点续传 |
 | 刷机资源 | 常用工具快捷下载（payload-dumper/scrcpy/avbtool/edl） |

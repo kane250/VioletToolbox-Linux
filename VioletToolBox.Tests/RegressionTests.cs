@@ -363,11 +363,15 @@ public class UpstreamFeatureTests
     }
 
     [Fact]
-    public void TransferPage_Has_Install_And_Storage()
+    public void FileManager_Has_Install_Backup_And_Browse()
     {
+        // 整合后：安装APK + 备份 + 目录浏览 都在统一文件管理页
         var c = Src();
         Assert.Contains("\"install\", \"-r\"", c);
-        Assert.Contains("ls -1 /sdcard/", c);
+        Assert.Contains("备份此目录", c);
+        Assert.Contains("ls -la", c);
+        Assert.DoesNotContain("class TransferPage", c);
+        Assert.DoesNotContain("class BackupPage", c);
     }
 
     [Fact]

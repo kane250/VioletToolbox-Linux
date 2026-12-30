@@ -26,7 +26,7 @@ public partial class MainWindow : Window
     {
         "主页/连接", "投屏/远控", "基本刷入", "可视刷写",
         "欧加线刷", "EDL刷写", "Super工具", "降级助手",
-        "模块专区", "应用管理", "文件传输", "文件管理", "Payload", "备份助手",
+        "模块专区", "应用管理", "文件管理", "Payload",
         "断点续传", "ROM专区", "刷机资源", "脱机修补",
     };
 
@@ -113,14 +113,12 @@ public partial class MainWindow : Window
             7 => new DowngradePage(this),
             8 => new ModulePage(this),
             9 => new AppMgmtPage(this),
-            10 => new TransferPage(this),
-            11 => new FileManagerPage(this),
-            12 => new PayloadPage(this),
-            13 => new BackupPage(this),
-            14 => new ResumePage(this),
-            15 => new RomPage(this),
-            16 => new ResourcePage(this),
-            17 => new AvbPage(this),
+            10 => new FileManagerPage(this),
+            11 => new PayloadPage(this),
+            12 => new ResumePage(this),
+            13 => new RomPage(this),
+            14 => new ResourcePage(this),
+            15 => new AvbPage(this),
             _ => new TextBlock { Text = "未知页面" },
         });
     }
@@ -628,65 +626,6 @@ public partial class MainWindow : Window
         }
     }
 
-    // ───────────────────────── 文件传输 ─────────────────────────
-    private sealed class TransferPage : StackPanel
-    {
-        public TransferPage(MainWindow owner)
-        {
-            Spacing = 8;
-            Children.Add(new TextBlock { Text = "文件传输（adb push / pull）", FontSize = 16, FontWeight = FontWeight.SemiBold });
-            Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Hint: 单文件快捷推送/拉取、批量装 APK；浏览设备目录请用「文件管理」页。", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#888888")) });
-            var local = new TextBox { Watermark = "本地文件路径" };
-            var remote = new TextBox { Watermark = "设备端路径 /sdcard/xxx" };
-            Children.Add(local); Children.Add(remote);
-            var push = new Button { Content = "推送（电脑 → 手机）" };
-            push.Click += async (_, _) =>
-            {
-                if (string.IsNullOrEmpty(local.Text) || string.IsNullOrEmpty(remote.Text)) { owner.Log("请填写本地与设备路径"); return; }
-                owner.Log($"adb push {local.Text} {remote.Text} ...");
-                var (ok, o, e) = await DeviceService.PushAsync(local.Text, remote.Text);
-                owner.Log(ok ? $"推送成功:\n{o}" : $"推送失败:\n{o}\n{e}");
-            };
-            Children.Add(push);
-            var pull = new Button { Content = "拉取（手机 → 电脑）" };
-            pull.Click += async (_, _) =>
-            {
-                if (string.IsNullOrEmpty(local.Text) || string.IsNullOrEmpty(remote.Text)) { owner.Log("请填写设备与本地路径"); return; }
-                owner.Log($"adb pull {remote.Text} {local.Text} ...");
-                var (ok, o, e) = await DeviceService.PullAsync(remote.Text, local.Text);
-                owner.Log(ok ? $"拉取成功:\n{o}" : $"拉取失败:\n{o}\n{e}");
-            };
-            Children.Add(pull);
-
-            // 上游·批量安装 APK（adb install）
-            var apkBox = new TextBox { Watermark = "APK 文件路径，多个用空格分隔" };
-            Children.Add(apkBox);
-            var install = new Button { Content = "安装 APK（adb install -r）" };
-            install.Click += async (_, _) =>
-            {
-                var apk = apkBox.Text?.Trim() ?? "";
-                if (apk.Length == 0) { owner.Log("请填写 APK 路径"); return; }
-                foreach (var a in apk.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-                {
-                    if (!File.Exists(a)) { owner.Log($"文件不存在，跳过: {a}"); continue; }
-                    owner.Log($"adb install -r {a} ...");
-                    var (ok, o, e) = await DeviceService.RunAsync(DeviceService.AdbPath, new[] { "install", "-r", a }, CancellationToken.None, 300000);
-                    owner.Log(ok ? $"安装成功: {a}\n{o}" : $"安装失败: {a}\n{o}\n{e}");
-                }
-            };
-            Children.Add(install);
-
-            // 上游·读取内部存储
-            var lsBtn = new Button { Content = "列出内部存储 /sdcard" };
-            lsBtn.Click += async (_, _) =>
-            {
-                owner.Log("adb shell ls -1 /sdcard/ ...");
-                var (ok, o, e) = await DeviceService.ShellAsync("ls -1 /sdcard/");
-                owner.Log(ok ? $"内部存储:\n{o}" : $"失败:\n{e}");
-            };
-            Children.Add(lsBtn);
-        }
-    }
 
     // ───────────────────────── 脱机修补（AVB 签名）─────────────────────────
     private sealed class AvbPage : StackPanel
@@ -947,28 +886,6 @@ public partial class MainWindow : Window
         }
     }
 
-    // ───────────────────────── 备份助手 ─────────────────────────
-    private sealed class BackupPage : StackPanel
-    {
-        public BackupPage(MainWindow owner)
-        {
-            Spacing = 8;
-            Children.Add(new TextBlock { Text = "备份助手（adb pull）", FontSize = 16, FontWeight = FontWeight.SemiBold });
-            Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "从设备拉取目录到本地（在线备份图片/视频/通讯录的本地化实现）。" });
-            var remote = new TextBox { Watermark = "设备端目录，如 /sdcard/DCIM" };
-            var local = new TextBox { Watermark = "本地备份目录" };
-            Children.Add(remote); Children.Add(local);
-            var pull = new Button { Content = "拉取备份" };
-            pull.Click += async (_, _) =>
-            {
-                if (string.IsNullOrEmpty(remote.Text) || string.IsNullOrEmpty(local.Text)) { owner.Log("请填写设备目录与本地目录"); return; }
-                owner.Log($"adb pull {remote.Text} {local.Text} ...");
-                var (ok, o, e) = await DeviceService.PullAsync(remote.Text, local.Text);
-                owner.Log(ok ? $"备份成功:\n{o}" : $"备份失败:\n{o}\n{e}");
-            };
-            Children.Add(pull);
-        }
-    }
 
     // ───────────────────────── EDL刷写（edl 原生）─────────────────────────
     private sealed class EdlPage : StackPanel
@@ -1520,20 +1437,22 @@ public partial class MainWindow : Window
         }
     }
 
-    // ───────────────────────── 文件管理（adb 浏览/推送/拉取）─────────────────────────
+    // ───────────────────────── 文件管理（整合：目录浏览 + 单文件快捷 + 备份）─────────────────────────
     private sealed class FileManagerPage : StackPanel
     {
         private readonly MainWindow _owner;
         private readonly TextBox _path = new() { Watermark = "设备端目录，如 /sdcard" };
-        private readonly ListBox _entries = new() { MinHeight = 160 };
+        private readonly ListBox _entries = new() { MinHeight = 140 };
         private string _current = "/sdcard";
 
         public FileManagerPage(MainWindow owner)
         {
             _owner = owner;
             Spacing = 8;
-            Children.Add(new TextBlock { Text = "文件管理（adb 浏览 / 推送 / 拉取）", FontSize = 16, FontWeight = FontWeight.SemiBold });
+            Children.Add(new TextBlock { Text = "文件管理（浏览 / 推送 / 拉取 / 备份）", FontSize = 16, FontWeight = FontWeight.SemiBold });
+            Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Hint: 浏览设备目录、进入子目录；单文件快捷推送/拉取；批量装 APK；整目录备份。", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#888888")) });
 
+            // ── ① 目录浏览 ──
             var navRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             var upBtn = new Button { Content = "↑ 上级目录" };
             upBtn.Click += (_, _) => Navigate(Path.GetDirectoryName(_current) ?? "/");
@@ -1541,54 +1460,85 @@ public partial class MainWindow : Window
             var goBtn = new Button { Content = "前往" };
             goBtn.Click += (_, _) => Navigate(_path.Text?.Trim() ?? "");
             navRow.Children.Add(goBtn);
-            _path.Text = _current;
             navRow.Children.Add(_path);
             Children.Add(navRow);
-
             var browse = new Button { Content = "浏览当前目录" };
             browse.Click += (_, _) => Navigate(_current);
             Children.Add(browse);
-
-            _entries.ItemTemplate = new FuncDataTemplate<string>((d, _) => new TextBlock { Text = d, FontFamily = new FontFamily("monospace"), FontSize = 12 });
+            _entries.ItemTemplate = new FuncDataTemplate<string>((d, _) => new TextBlock { Text = d, FontSize = 12 });
             _entries.SelectionChanged += (_, _) =>
             {
-                if (_entries.SelectedItem is string s)
-                {
-                    // 点击目录项（形如 [d] name）进入子目录
-                    if (s.StartsWith("[d] ")) Navigate(_current + "/" + s.Substring(4));
-                }
+                if (_entries.SelectedItem is string s && s.StartsWith("[d] "))
+                    Navigate(_current + "/" + s.Substring(4));
+                else if (_entries.SelectedItem is string f)
+                    _selFile = _current.EndsWith("/") ? _current + f : _current + "/" + f;
             };
-            Children.Add(new TextBlock { Text = "目录内容（点击 [d] 开头的项进入子目录）：" });
+            Children.Add(new TextBlock { Text = "目录内容（点击 [d] 项进入子目录，选中 [f] 文件供推送/拉取）：" });
             Children.Add(_entries);
 
-            var pushFile = new TextBox { Watermark = "本地文件路径" };
-            var push = new Button { Content = "推送文件到此目录" };
+            // ── ② 单文件快捷（push/pull + 装 APK）──
+            Children.Add(new TextBlock { Text = "单文件快捷操作：", FontWeight = FontWeight.SemiBold });
+            var local = new TextBox { Watermark = "本地文件路径" };
+            Children.Add(local);
+            var push = new Button { Content = "推送（电脑 → 手机）" };
             push.Click += async (_, _) =>
             {
-                var f = pushFile.Text?.Trim() ?? "";
-                if (f.Length == 0) { _owner.Log("请填写本地文件路径"); return; }
-                if (!File.Exists(f)) { _owner.Log($"本地文件不存在: {f}"); return; }
-                var target = _current.EndsWith("/") ? _current + Path.GetFileName(f) : _current + "/" + Path.GetFileName(f);
-                _owner.Log($"adb push {f} {target} ...");
-                (bool ok, string o, string e) = await DeviceService.PushAsync(f, target);
+                var l = local.Text?.Trim() ?? "";
+                if (l.Length == 0) { _owner.Log("请填写本地文件路径"); return; }
+                if (!File.Exists(l)) { _owner.Log($"本地文件不存在: {l}"); return; }
+                var target = _selFile.Length > 0 ? _selFile : (_current.EndsWith("/") ? _current + Path.GetFileName(l) : _current + "/" + Path.GetFileName(l));
+                _owner.Log($"adb push {l} {target} ...");
+                var (ok, o, e) = await DeviceService.PushAsync(l, target);
                 _owner.Log(ok ? $"推送成功:\n{o}" : $"推送失败:\n{o}\n{e}");
             };
             Children.Add(push);
-            Children.Add(pushFile);
-
-            var pull = new Button { Content = "拉取选中文件到本地" };
+            var pull = new Button { Content = "拉取选中文件（手机 → 电脑）" };
             pull.Click += async (_, _) =>
             {
-                if (_entries.SelectedItem is not string sel) { _owner.Log("请先在列表选择文件"); return; }
-                if (sel.StartsWith("[d] ")) { _owner.Log("这是目录，请选择文件"); return; }
-                var remote = _current.EndsWith("/") ? _current + sel : _current + "/" + sel;
-                var local = $"/tmp/{Path.GetFileName(sel)}";
-                _owner.Log($"adb pull {remote} {local} ...");
-                (bool ok, string o, string e) = await DeviceService.PullAsync(remote, local);
-                _owner.Log(ok ? $"拉取成功: {local}\n{o}" : $"拉取失败:\n{o}\n{e}");
+                if (_selFile.Length == 0) { _owner.Log("请先在列表选择文件，或在本地框填路径"); return; }
+                var localOut = $"/tmp/{Path.GetFileName(_selFile)}";
+                _owner.Log($"adb pull {_selFile} {localOut} ...");
+                var (ok, o, e) = await DeviceService.PullAsync(_selFile, localOut);
+                _owner.Log(ok ? $"拉取成功: {localOut}\n{o}" : $"拉取失败:\n{o}\n{e}");
             };
             Children.Add(pull);
+
+            var apkBox = new TextBox { Watermark = "APK 文件路径，多个用空格分隔" };
+            Children.Add(apkBox);
+            var install = new Button { Content = "安装 APK（adb install -r）" };
+            install.Click += async (_, _) =>
+            {
+                var apk = apkBox.Text?.Trim() ?? "";
+                if (apk.Length == 0) { _owner.Log("请填写 APK 路径"); return; }
+                foreach (var a in apk.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (!File.Exists(a)) { _owner.Log($"文件不存在，跳过: {a}"); continue; }
+                    _owner.Log($"adb install -r {a} ...");
+                    var (ok, o, e) = await DeviceService.RunAsync(DeviceService.AdbPath, new[] { "install", "-r", a }, CancellationToken.None, 300000);
+                    _owner.Log(ok ? $"安装成功: {a}\n{o}" : $"安装失败: {a}\n{o}\n{e}");
+                }
+            };
+            Children.Add(install);
+
+            // ── ③ 备份（整目录 pull）──
+            Children.Add(new TextBlock { Text = "备份（整目录拉取）：", FontWeight = FontWeight.SemiBold });
+            var bRemote = new TextBox { Watermark = "设备端目录，如 /sdcard/DCIM" };
+            var bLocal = new TextBox { Watermark = "本地备份目录" };
+            Children.Add(bRemote); Children.Add(bLocal);
+            var backup = new Button { Content = "备份此目录" };
+            backup.Click += async (_, _) =>
+            {
+                var r = bRemote.Text?.Trim() ?? "";
+                var l = bLocal.Text?.Trim() ?? "";
+                if (r.Length == 0 || l.Length == 0) { _owner.Log("请填写设备目录与本地目录"); return; }
+                _owner.Log($"adb pull {r} {l} ...");
+                var (ok, o, e) = await DeviceService.PullAsync(r, l);
+                _owner.Log(ok ? $"备份成功:\n{o}" : $"备份失败:\n{o}\n{e}");
+            };
+            Children.Add(backup);
         }
+
+        private string _selFile = "";
 
         private async void Navigate(string dir)
         {
@@ -1597,7 +1547,6 @@ public partial class MainWindow : Window
             var (ok, o, e) = await DeviceService.ShellAsync($"ls -la {dir}");
             if (!ok) { _owner.Log($"读取失败:\n{e}"); return; }
             var lines = o.Split('\n').Where(l => !string.IsNullOrWhiteSpace(l)).ToList();
-            // ls -la 输出：每行权限字段第1字符 d=目录
             var items = new List<string>();
             foreach (var line in lines)
             {
@@ -1607,8 +1556,7 @@ public partial class MainWindow : Window
                 if (parts.Length < 8) continue;
                 var name = string.Join(" ", parts.Skip(7));
                 if (name == "." || name == "..") continue;
-                var isDir = parts[0].StartsWith("d");
-                items.Add((isDir ? "[d] " : "[f] ") + name);
+                items.Add((parts[0].StartsWith("d") ? "[d] " : "[f] ") + name);
             }
             _current = dir;
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
@@ -1619,7 +1567,6 @@ public partial class MainWindow : Window
             });
         }
     }
-
     // ───────────────────────── Super工具（OFP解包/Super合并/Super制作）─────────────────────────
     private sealed class SuperToolsPage : StackPanel
     {
