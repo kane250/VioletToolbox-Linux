@@ -366,7 +366,7 @@ public class UpstreamFeatureTests
     public void FileManager_Dual_Panel_With_Operations()
     {
         var c = Src();
-        Assert.Contains("class FileManagerPage : StackPanel", c);
+        Assert.Contains("class FileManagerPage : Grid", c);
         Assert.Contains("class FsPanel", c); // 双栏面板
         Assert.Contains("_local = new FsPanel", c); // 本地栏
         Assert.Contains("_android = new FsPanel", c); // Android 栏
@@ -1124,10 +1124,10 @@ public class DualScrollFixTests
     private static string Src() => System.IO.File.ReadAllText(SourcePathHelper.GetSourcePath()!);
 
     [Fact]
-    public void Dual_Grid_Stretch_Fills()
+    public void Dual_Grid_RowDefinitions_Bounded()
     {
         var c = Src();
-        Assert.Contains("VerticalAlignment = VerticalAlignment.Stretch", c); // 填满内容区
+        Assert.Contains("RowDefinitions = new RowDefinitions(\"Auto,*\")", c); // 操作栏Auto+双栏*有界
     }
 
     [Fact]
@@ -1155,10 +1155,10 @@ public class ScrollLayoutTests
     }
 
     [Fact]
-    public void Dual_Grid_Stretch_Not_FixedHeight()
+    public void Dual_Grid_RowDefs_Not_FixedHeight()
     {
         var c = Src();
-        Assert.Contains("VerticalAlignment = VerticalAlignment.Stretch", c); // 填满
+        Assert.Contains("RowDefinitions = new RowDefinitions(\"Auto,*\")", c); // 有界行
         Assert.DoesNotContain("Height = 420", c); // 固定高度已移除
     }
 
@@ -1175,5 +1175,29 @@ public class ScrollLayoutTests
         var c = Src();
         Assert.Contains("if (idx != 4)", c); // 文件管理不包外层
         Assert.Contains("new ScrollViewer { Content = page }", c); // 其他页包 ScrollViewer
+    }
+
+    [Fact]
+    public void FileManagerPage_Is_Grid_Not_StackPanel()
+    {
+        var c = Src();
+        Assert.Contains("class FileManagerPage : Grid", c); // Grid 行定义有界
+        Assert.DoesNotContain("class FileManagerPage : StackPanel", c);
+    }
+}
+
+/// <summary>
+/// v3.6.1 回归：全局异常兜底 + 双栏有界行滚动。
+/// </summary>
+public class GlobalExceptionTests
+{
+    [Fact]
+    public void App_Has_Global_Exception_Handler()
+    {
+        var src = System.IO.File.ReadAllText(System.IO.Path.Combine(
+            SourcePathHelper.GetSourcePath()!.Replace("/VioletToolBox.Linux/MainWindow.axaml.cs", ""),
+            "VioletToolBox.Linux", "App.axaml.cs"));
+        Assert.Contains("AppDomain.CurrentDomain.UnhandledException", src);
+        Assert.Contains("TaskScheduler.UnobservedTaskException", src);
     }
 }

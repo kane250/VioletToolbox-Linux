@@ -1556,7 +1556,7 @@ public partial class MainWindow : Window
     }
 
     // ───────────────────────── 文件管理（ADB Commander 双栏：本地 ‖ Android）─────────────────────────
-    private sealed class FileManagerPage : StackPanel
+    private sealed class FileManagerPage : Grid
     {
         private readonly MainWindow _owner;
         private readonly FsPanel _local;
@@ -1567,7 +1567,7 @@ public partial class MainWindow : Window
             _owner = owner;
             _local = new FsPanel(owner, true, "本地", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
             _android = new FsPanel(owner, false, "Android", "/sdcard");
-            Spacing = 8;
+            RowDefinitions = new RowDefinitions("Auto,*");
             Children.Add(new TextBlock { Text = "文件管理（双栏：本地 ‖ Android）", FontSize = 16, FontWeight = FontWeight.SemiBold });
             Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Hint: 左栏本地 / 右栏 Android；操作栏上传/下载/删除/重命名/新建；Android 侧快速目录。删除需二次确认。", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#888888")) });
 
@@ -1642,14 +1642,16 @@ public partial class MainWindow : Window
                 _ = _android.Refresh();
             };
             ops.Children.Add(mk);
+            Grid.SetRow(ops, 0); // 操作栏在 Auto 行
             Children.Add(ops);
-            // 双栏对称：各栏独立 ScrollViewer，高度撑满
+            // 双栏：操作栏行0(Auto)，双栏行1(*)有界 → 各栏 ScrollViewer 可滚动
             var leftScroll = new ScrollViewer { Content = _local };
             var rightScroll = new ScrollViewer { Content = _android };
-            var dual = new Grid { ColumnDefinitions = new ColumnDefinitions("*,2,*"), VerticalAlignment = VerticalAlignment.Stretch };
+            var dual = new Grid { ColumnDefinitions = new ColumnDefinitions("*,2,*") };
             dual.Children.Add(leftScroll); Grid.SetColumn(leftScroll, 0);
             dual.Children.Add(new Border { Background = new SolidColorBrush(Color.FromRgb(80, 80, 80)) }); Grid.SetColumn(dual.Children[dual.Children.Count-1], 1);
             dual.Children.Add(rightScroll); Grid.SetColumn(rightScroll, 2);
+            Grid.SetRow(dual, 1); // 双栏在 * 行（有界高度）
             Children.Add(dual);
         }
     }
