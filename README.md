@@ -32,6 +32,8 @@
 | Payload | payload-dumper-go：-l 列分区 / -o 解包 |
 | 备份助手 | adb pull 目录备份 |
 | ROM 专区 | 完整移植：官方目录 API 级联（包类型/品牌/系列/设备/版本）+ 多线路链接 + aria2c 断点续传 |
+| Super工具 | OFP/OPS 解包、散包 Super 合并、super.img 制作 |
+| 刷机资源 | 常用工具快捷下载（payload-dumper/scrcpy/avbtool/edl） |
 
 ## 构建与安装
 
