@@ -1600,13 +1600,9 @@ public partial class MainWindow : Window
                 {
                     _selEntry = sel;
                     UpdateActionBar();
+                    // 单击目录即进入（更直觉）
+                    if (sel.IsDir) Navigate(sel.FullPath);
                 }
-            };
-            // 双击目录进入
-            _entries.DoubleTapped += (_, _) =>
-            {
-                if (_entries.SelectedItem is FmEntry d && d.IsDir)
-                    Navigate(d.FullPath);
             };
             Children.Add(_entries);
 
@@ -1639,12 +1635,16 @@ public partial class MainWindow : Window
                 _actionBar.Children.Add(new TextBlock { Text = "选中目录或未选中文件——双击目录进入，单击文件选中", Foreground = new SolidColorBrush(Color.Parse("#888888")), VerticalAlignment = VerticalAlignment.Center });
                 return;
             }
-            var push = new Button { Content = "推送本地文件到此设备" };
+            var push = new Button { Content = "推送本地文件到设备" };
             push.Click += async (_, _) =>
             {
                 var local = _localBox.Text?.Trim() ?? "";
-                if (local.Length == 0) { _owner.Log("请填写本地目录"); return; }
-                _owner.Log($"请在本地目录选择文件后推送（推送将设备文件拉取到本地演示）");
+                if (local.Length == 0) { _owner.Log("请填写本地文件路径"); return; }
+                if (!File.Exists(local)) { _owner.Log($"本地文件不存在: {local}"); return; }
+                var target = _current.EndsWith("/") ? _current + Path.GetFileName(local) : _current + "/" + Path.GetFileName(local);
+                _owner.Log($"adb push {local} {target} ...");
+                var (ok, o, e) = await DeviceService.PushAsync(local, target);
+                _owner.Log(ok ? $"推送成功:\n{o}" : $"推送失败:\n{o}\n{e}");
             };
             _actionBar.Children.Add(push);
             var pull = new Button { Content = "拉取选中文件" };
@@ -1682,11 +1682,8 @@ public partial class MainWindow : Window
                 2 => view.OrderBy(x => x.Mtime).ToList(),
                 _ => view.OrderBy(x => !x.IsDir).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList(),
             };
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-            {
-                _entries.ItemsSource = sorted;
-                _owner.Log($"当前 {_current}：{sorted.Count} 项");
-            });
+            _entries.ItemsSource = sorted;
+            _owner.Log($"当前 {_current}：{sorted.Count} 项");
         }
 
         private sealed class StrNumComparer : Comparer<string>

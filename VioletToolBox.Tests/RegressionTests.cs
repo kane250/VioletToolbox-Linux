@@ -370,7 +370,7 @@ public class UpstreamFeatureTests
         Assert.Contains("RenderBreadcrumb", c); // 面包屑
         Assert.Contains("ApplyFilter", c); // 搜索过滤
         Assert.Contains("_sortMode", c); // 排序
-        Assert.Contains("DoubleTapped", c); // 双击进入
+        Assert.Contains("sel.IsDir) Navigate", c); // 单击目录进入
         Assert.Contains("adb pull", c); // 备份
     }
 
