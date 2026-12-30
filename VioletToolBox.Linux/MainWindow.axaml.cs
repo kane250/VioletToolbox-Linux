@@ -189,8 +189,17 @@ public partial class MainWindow : Window
                         var info = new StringBuilder();
                         string Prop(string key)
                         {
-                            var line = o.Split('\n').FirstOrDefault(l => l.Trim().StartsWith(key + ":"));
-                            return line == null ? "未知" : line.Substring(key.Length + 1).Trim();
+                            // getprop 输出格式：[key]: [value]（带方括号），兼容 key: value
+                            var line = o.Split('\n').FirstOrDefault(l => l.Trim().StartsWith("[" + key + "]:") || l.Trim().StartsWith(key + ":"));
+                            if (line == null) return "未知";
+                            var t = line.Trim();
+                            if (t.StartsWith("["))
+                            {
+                                var end = t.IndexOf("]:");
+                                if (end < 0) return "未知";
+                                return t.Substring(end + 2).Trim().Trim('[', ']').Trim();
+                            }
+                            return t.Substring(key.Length + 1).Trim();
                         }
                         info.AppendLine($"型号:     {Prop("ro.product.model")}");
                         info.AppendLine($"品牌:     {Prop("ro.product.brand")}");

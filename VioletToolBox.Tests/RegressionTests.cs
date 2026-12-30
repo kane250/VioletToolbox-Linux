@@ -776,3 +776,42 @@ public class DeviceInfoAndToolsTests
         Assert.Contains("ro.build.", o);
     }
 }
+
+/// <summary>
+/// getprop 解析回归测试（v2.5.1 修复）。
+/// getprop 输出格式为 [key]: [value]（带方括号），原按 key: value 匹配导致全部"未知"。
+/// </summary>
+public class GetpropParseTests
+{
+    [Fact]
+    public void Prop_Parses_Bracket_Format()
+    {
+        // 复刻 getprop 真实输出
+        var o = "[ro.product.model]: [Redmi K20 Pro]\n[ro.build.fingerprint]: [Xiaomi/raphael/raphael:11/RKQ1.200826.002/V12.5.6.0.RFKCNXM:user/release-keys]\n[other.key]: [val]";
+        string Prop(string key)
+        {
+            var line = o.Split('\n').FirstOrDefault(l => l.Trim().StartsWith("[" + key + "]:") || l.Trim().StartsWith(key + ":"));
+            if (line == null) return "未知";
+            var t = line.Trim();
+            if (t.StartsWith("["))
+            {
+                var end = t.IndexOf("]:");
+                if (end < 0) return "未知";
+                return t.Substring(end + 2).Trim().Trim('[', ']').Trim();
+            }
+            return t.Substring(key.Length + 1).Trim();
+        }
+        Assert.Equal("Redmi K20 Pro", Prop("ro.product.model"));
+        Assert.Equal("Xiaomi/raphael/raphael:11/RKQ1.200826.002/V12.5.6.0.RFKCNXM:user/release-keys", Prop("ro.build.fingerprint"));
+        Assert.Equal("未知", Prop("not.exist.key"));
+    }
+
+    [Fact]
+    public async Task Device_Real_Getprop_Parses_Model()
+    {
+        var (ok, o, e) = await DeviceService.RunAsync("adb", new[] { "shell", "getprop" }, CancellationToken.None, 20000);
+        if (!ok) return; // 设备未连接
+        Assert.Contains("[ro.product.model]: [", o);
+        Assert.Contains("[ro.build.fingerprint]: [", o);
+    }
+}

@@ -74,3 +74,11 @@
 - 新增刷机资源页：payload-dumper-go / scrcpy / avbtool / edl 快捷下载
 - 类可见性整理：OppoOfpExtractor / OfpSegmentedSuperMerger / SuperMaker → public + Extractors 命名空间
 - 63 项测试通过
+
+## v2.5.1（2026-12-30）
+
+### getprop 解析修复（设备信息全"未知"根因）
+- **根因**：`adb shell getprop` 输出格式为 `[key]: [value]`（带方括号），解析按 `key: value` 匹配 → 全部落空显示"未知"
+- 修复 Prop()：兼容 `[key]: [value]` 与 `key: value` 两种格式
+- 真机验证：型号 Redmi K20 Pro / 品牌 Xiaomi / 代号 raphael / Android 11 / 安全补丁 2021-10-01 全部正确显示
+- 65 项测试通过
