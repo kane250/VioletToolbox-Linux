@@ -1115,3 +1115,25 @@ public class NortonCommanderTests
         Assert.Contains("[D] ", c); // 目录双击进入
     }
 }
+
+/// <summary>
+/// v3.5.1 回归：双栏独立滚动（固定高度）+ 滚动闪退修复（try-catch）。
+/// </summary>
+public class DualScrollFixTests
+{
+    private static string Src() => System.IO.File.ReadAllText(SourcePathHelper.GetSourcePath()!);
+
+    [Fact]
+    public void Dual_Grid_Fixed_Height()
+    {
+        var c = Src();
+        Assert.Contains("Height = 420", c); // 固定高度不超出外层 ScrollViewer
+    }
+
+    [Fact]
+    public void Navigate_Has_TryCatch()
+    {
+        var c = Src();
+        Assert.Contains("导航异常", c); // try-catch 防闪退
+    }
+}

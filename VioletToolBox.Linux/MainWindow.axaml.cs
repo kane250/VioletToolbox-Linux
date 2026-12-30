@@ -1641,7 +1641,7 @@ public partial class MainWindow : Window
             // 双栏对称：各栏独立 ScrollViewer，高度撑满
             var leftScroll = new ScrollViewer { Content = _local };
             var rightScroll = new ScrollViewer { Content = _android };
-            var dual = new Grid { ColumnDefinitions = new ColumnDefinitions("*,2,*") };
+            var dual = new Grid { ColumnDefinitions = new ColumnDefinitions("*,2,*"), Height = 420 };
             dual.Children.Add(leftScroll); Grid.SetColumn(leftScroll, 0);
             dual.Children.Add(new Border { Background = new SolidColorBrush(Color.FromRgb(80, 80, 80)) }); Grid.SetColumn(dual.Children[dual.Children.Count-1], 1);
             dual.Children.Add(rightScroll); Grid.SetColumn(rightScroll, 2);
@@ -1760,6 +1760,8 @@ public partial class MainWindow : Window
         private async void Navigate(string dir)
         {
             if (string.IsNullOrWhiteSpace(dir)) return;
+            try
+            {
             if (_isLocal)
             {
                 if (!Directory.Exists(dir)) { _owner.Log($"本地目录不存在: {dir}"); return; }
@@ -1794,6 +1796,8 @@ public partial class MainWindow : Window
                 var sorted = entries.OrderBy(e => !e.StartsWith("[D] ")).ThenBy(e => !e.TrimStart().StartsWith(".")).ThenBy(e => e, StringComparer.OrdinalIgnoreCase).ToList();
                 Avalonia.Threading.Dispatcher.UIThread.Post(() => { _entries.ItemsSource = sorted; _owner.Log($"Android {dir}：{sorted.Count} 项"); });
             }
+            }
+            catch (Exception ex) { _owner.Log($"导航异常: {ex.Message}"); }
         }
     }
 
