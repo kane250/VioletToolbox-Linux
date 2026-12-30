@@ -121,3 +121,12 @@
 - 统一页三区：① 目录浏览（ls -la 进入子目录）② 单文件快捷（push/pull + 批量装 APK）③ 备份（整目录 pull）
 - 选中 [f] 文件项自动作为推送/拉取目标；删除 TransferPage / BackupPage 两个旧类
 - README 功能表同步（16 页）
+
+## v3.0.0（2026-12-30）
+
+### 三页整合为 tab 容器（16 页 → 10 页）
+- 刷机助手（Tab）：基本刷入 / 可视刷写 / EDL刷写 / 欧加线刷
+- ROM助手（Tab）：Super工具 / Payload / ROM专区
+- 模块应用（Tab）：模块专区 / 应用管理
+- 侧栏 16 → 10 页，TabControl 容器页，Avalonia TabItem 切换
+- README 功能表同步（10 页）

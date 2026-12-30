@@ -18,18 +18,12 @@
 |---|---|
 | 主页/连接 | adb/fastboot 自动检测 + 设备信息（getprop 10 项）+ 快捷重启 5 种 + 无线调试 |
 | 投屏/远控 | scrcpy：uhid 鼠标控制（MIUI 兼容）+ 码率/尺寸/帧率/标题 + 自动置顶 |
-| 基本刷入 | fastboot flash/erase + 解锁/回锁 Bootloader + FRP 擦除 + 槽位管理 |
-| 可视刷写 | fastboot getvar all + ADB 分区表（Root） |
-| 欧加线刷 | 完整移植：全量包解包（移植 PayloadProcessing）+ 售后散包解析 + 批量刷写（普通/AB通刷/仅FBD/修复Super） |
-| EDL刷写 | edl（bkerler）原生 CLI：printgpt/r/w/e/reset |
-| Super工具 | OFP/OPS 解包、散包 Super 合并、super.img 制作、OCDT 分析、Super 修复 |
+| 刷机助手 | Tab：基本刷入（flash/erase+解锁回锁+FRP+槽位）/ 可视刷写（getvar+ADB分区表）/ EDL刷写（edl CLI）/ 欧加线刷（全量解包+售后散包+批量刷写四种模式） |
+| ROM助手 | Tab：Super工具（OFP解包/Super合并/super.img/OCDT/Super修复）/ Payload（payload-dumper-go）/ ROM专区（官方API级联+断点续传） |
+| 模块应用 | Tab：模块专区（Root管理器识别+装模块）/ 应用管理（冻结/解冻/提取APK/卸载） |
 | 降级助手 | DowngradeTool 逻辑层 + 设备检测（完整降级需手机 App 配合） |
-| 模块专区 | Root 管理器自动识别（Magisk/KernelSU/APatch）+ adb push + magisk --install-module |
-| 应用管理 | pm list / 冻结 / 解冻 / 提取 APK / 卸载 / 清数据 |
-| 文件管理 | 整合页：目录浏览（进入子目录）+ 单文件 push/pull + 批量装 APK + 整目录备份 |
-| Payload | payload-dumper-go：-l 列分区 / -o 解包 |
+| 文件管理 | 目录浏览 + 单文件 push/pull + 批量装 APK + 整目录备份 |
 | 断点续传 | aria2c 16 线程断点续传 |
-| ROM专区 | 完整移植：官方目录 API 级联（包类型/品牌/系列/设备/版本）+ 多线路链接 + aria2c 断点续传 |
 | 刷机资源 | 常用工具快捷下载（payload-dumper/scrcpy/avbtool/edl） |
 | 脱机修补 | avbtool 原生 CLI：info_image 分析 + AOSP 链式签名（boot/recovery/vbmeta） |
 

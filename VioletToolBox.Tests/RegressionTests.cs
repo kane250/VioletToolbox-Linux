@@ -946,3 +946,51 @@ public class OplusFullPortTests
         Assert.Contains("Hint: 先点「检测 Root 管理器」", c);
     }
 }
+
+/// <summary>
+/// v3.0.0 回归：三页整合为 tab 容器（刷机助手/ROM助手/模块应用）。
+/// </summary>
+public class TabContainerTests
+{
+    private static string Src() => System.IO.File.ReadAllText(SourcePathHelper.GetSourcePath()!);
+
+    [Fact]
+    public void Pages_Collapsed_To_Nine()
+    {
+        var c = Src();
+        Assert.Contains("\"刷机助手\"", c);
+        Assert.Contains("\"ROM助手\"", c);
+        Assert.Contains("\"模块应用\"", c);
+        Assert.DoesNotContain("\"基本刷入\", \"可视刷写\"", c); // 旧平铺列表已移除
+    }
+
+    [Fact]
+    public void FlashAssistant_Has_Four_Tabs()
+    {
+        var c = Src();
+        Assert.Contains("class FlashAssistantPage : TabControl", c);
+        Assert.Contains("Header = \"基本刷入\"", c);
+        Assert.Contains("Header = \"可视刷写\"", c);
+        Assert.Contains("Header = \"EDL刷写\"", c);
+        Assert.Contains("Header = \"欧加线刷\"", c);
+    }
+
+    [Fact]
+    public void RomAssistant_Has_Three_Tabs()
+    {
+        var c = Src();
+        Assert.Contains("class RomAssistantPage : TabControl", c);
+        Assert.Contains("Header = \"Super工具\"", c);
+        Assert.Contains("Header = \"Payload\"", c);
+        Assert.Contains("Header = \"ROM专区\"", c);
+    }
+
+    [Fact]
+    public void ModuleApp_Has_Two_Tabs()
+    {
+        var c = Src();
+        Assert.Contains("class ModuleAppPage : TabControl", c);
+        Assert.Contains("Header = \"模块专区\"", c);
+        Assert.Contains("Header = \"应用管理\"", c);
+    }
+}

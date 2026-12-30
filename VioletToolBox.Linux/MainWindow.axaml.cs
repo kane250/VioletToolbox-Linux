@@ -24,10 +24,9 @@ public partial class MainWindow : Window
 {
     private static readonly string[] Pages =
     {
-        "主页/连接", "投屏/远控", "基本刷入", "可视刷写",
-        "欧加线刷", "EDL刷写", "Super工具", "降级助手",
-        "模块专区", "应用管理", "文件管理", "Payload",
-        "断点续传", "ROM专区", "刷机资源", "脱机修补",
+        "主页/连接", "投屏/远控", "刷机助手", "ROM助手",
+        "模块应用", "降级助手", "文件管理", "断点续传",
+        "刷机资源", "脱机修补",
     };
 
 
@@ -105,20 +104,14 @@ public partial class MainWindow : Window
         {
             0 => new HomePage(this),
             1 => new ScreenPage(this),
-            2 => new FlashPage(this),
-            3 => new GptPage(this),
-            4 => new OplusFlashPage(this),
-            5 => new EdlPage(this),
-            6 => new SuperToolsPage(this),
-            7 => new DowngradePage(this),
-            8 => new ModulePage(this),
-            9 => new AppMgmtPage(this),
-            10 => new FileManagerPage(this),
-            11 => new PayloadPage(this),
-            12 => new ResumePage(this),
-            13 => new RomPage(this),
-            14 => new ResourcePage(this),
-            15 => new AvbPage(this),
+            2 => new FlashAssistantPage(this),
+            3 => new RomAssistantPage(this),
+            4 => new ModuleAppPage(this),
+            5 => new DowngradePage(this),
+            6 => new FileManagerPage(this),
+            7 => new ResumePage(this),
+            8 => new ResourcePage(this),
+            9 => new AvbPage(this),
             _ => new TextBlock { Text = "未知页面" },
         });
     }
@@ -386,6 +379,39 @@ public partial class MainWindow : Window
     }
 
     // ───────────────────────── 基本刷入 ─────────────────────────
+    // ───────────────────────── 刷机助手（基本刷入/可视刷写/EDL刷写/欧加线刷 tab）─────────────────────────
+    private sealed class FlashAssistantPage : TabControl
+    {
+        public FlashAssistantPage(MainWindow owner)
+        {
+            Items.Add(new TabItem { Header = "基本刷入", Content = new FlashPage(owner) });
+            Items.Add(new TabItem { Header = "可视刷写", Content = new GptPage(owner) });
+            Items.Add(new TabItem { Header = "EDL刷写", Content = new EdlPage(owner) });
+            Items.Add(new TabItem { Header = "欧加线刷", Content = new OplusFlashPage(owner) });
+        }
+    }
+
+    // ───────────────────────── ROM助手（Super工具/Payload/ROM专区 tab）─────────────────────────
+    private sealed class RomAssistantPage : TabControl
+    {
+        public RomAssistantPage(MainWindow owner)
+        {
+            Items.Add(new TabItem { Header = "Super工具", Content = new SuperToolsPage(owner) });
+            Items.Add(new TabItem { Header = "Payload", Content = new PayloadPage(owner) });
+            Items.Add(new TabItem { Header = "ROM专区", Content = new RomPage(owner) });
+        }
+    }
+
+    // ───────────────────────── 模块应用（模块专区/应用管理 tab）─────────────────────────
+    private sealed class ModuleAppPage : TabControl
+    {
+        public ModuleAppPage(MainWindow owner)
+        {
+            Items.Add(new TabItem { Header = "模块专区", Content = new ModulePage(owner) });
+            Items.Add(new TabItem { Header = "应用管理", Content = new AppMgmtPage(owner) });
+        }
+    }
+
     private sealed class FlashPage : StackPanel
     {
         public FlashPage(MainWindow owner)
