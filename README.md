@@ -18,14 +18,11 @@
 |---|---|
 | 主页/连接 | adb/fastboot 自动检测 + 设备信息（getprop 10 项）+ 快捷重启 5 种 + 无线调试 |
 | 投屏/远控 | scrcpy：uhid 鼠标控制（MIUI 兼容）+ 码率/尺寸/帧率/标题 + 自动置顶 |
-| 刷机助手 | Tab：基本刷入（flash/erase+解锁回锁+FRP+槽位）/ 可视刷写（getvar+ADB分区表）/ EDL刷写（edl CLI）/ 欧加线刷（全量解包+售后散包+批量刷写四种模式） |
-| ROM助手 | Tab：Super工具（OFP解包/Super合并/super.img/OCDT/Super修复）/ Payload（payload-dumper-go）/ ROM专区（官方API级联+断点续传） |
-| 模块应用 | Tab：模块专区（Root管理器识别+装模块）/ 应用管理（冻结/解冻/提取APK/卸载） |
-| 降级助手 | DowngradeTool 逻辑层 + 设备检测（完整降级需手机 App 配合） |
+| 刷机助手 | Tab：基本刷入 / 可视刷写 / EDL刷写 / 欧加线刷 / 降级助手 / 刷机资源 |
+| ROM助手 | Tab：Super工具 / Payload / ROM专区 / 脱机修补 |
+| 模块应用 | Tab：模块专区 / 应用管理 |
 | 文件管理 | 目录浏览 + 单文件 push/pull + 批量装 APK + 整目录备份 |
 | 断点续传 | aria2c 16 线程断点续传 |
-| 刷机资源 | 常用工具快捷下载（payload-dumper/scrcpy/avbtool/edl） |
-| 脱机修补 | avbtool 原生 CLI：info_image 分析 + AOSP 链式签名（boot/recovery/vbmeta） |
 
 ## 构建与安装
 

@@ -130,3 +130,12 @@
 - 模块应用（Tab）：模块专区 / 应用管理
 - 侧栏 16 → 10 页，TabControl 容器页，Avalonia TabItem 切换
 - README 功能表同步（10 页）
+
+## v3.1.0（2026-12-30）
+
+### Tab 显示修复 + 结构重组
+- **根因**：Avalonia TabControl 程序化创建后整块不渲染（无 tab 条无内容）→ 改用按钮 tab 条 + ContentControl 手动实现
+- 刷机助手扩充为 6 tab：基本刷入 / 可视刷写 / EDL刷写 / 欧加线刷 / **降级助手** / **刷机资源**
+- ROM助手扩充为 4 tab：Super工具 / Payload / ROM专区 / **脱机修补**
+- tab 条横向可滚动（ScrollViewer），解决 6 tab 超窗宽裁切
+- 侧栏 10 → 7 页

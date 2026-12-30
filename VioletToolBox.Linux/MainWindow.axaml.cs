@@ -25,8 +25,7 @@ public partial class MainWindow : Window
     private static readonly string[] Pages =
     {
         "主页/连接", "投屏/远控", "刷机助手", "ROM助手",
-        "模块应用", "降级助手", "文件管理", "断点续传",
-        "刷机资源", "脱机修补",
+        "模块应用", "文件管理", "断点续传",
     };
 
 
@@ -37,6 +36,7 @@ public partial class MainWindow : Window
         NavList.SelectionChanged += (_, _) => ShowPage(NavList.SelectedIndex);
         NavList.SelectedIndex = 0;
         ShowPage(0);
+
 
         // --test-avb: 切到脱机修补页供截图检查
         if (Environment.GetCommandLineArgs().Any(a => a == "--test-avb"))
@@ -107,11 +107,8 @@ public partial class MainWindow : Window
             2 => new FlashAssistantPage(this),
             3 => new RomAssistantPage(this),
             4 => new ModuleAppPage(this),
-            5 => new DowngradePage(this),
-            6 => new FileManagerPage(this),
-            7 => new ResumePage(this),
-            8 => new ResourcePage(this),
-            9 => new AvbPage(this),
+            5 => new FileManagerPage(this),
+            6 => new ResumePage(this),
             _ => new TextBlock { Text = "未知页面" },
         });
     }
@@ -379,39 +376,80 @@ public partial class MainWindow : Window
     }
 
     // ───────────────────────── 基本刷入 ─────────────────────────
-    // ───────────────────────── 刷机助手（基本刷入/可视刷写/EDL刷写/欧加线刷 tab）─────────────────────────
-    private sealed class FlashAssistantPage : TabControl
+    // ── 手动 tab 条（TabControl 程序化创建不渲染，改用按钮+ContentControl）──
+    private sealed class FlashAssistantPage : StackPanel
     {
         public FlashAssistantPage(MainWindow owner)
         {
-            Items.Add(new TabItem { Header = "基本刷入", Content = new FlashPage(owner) });
-            Items.Add(new TabItem { Header = "可视刷写", Content = new GptPage(owner) });
-            Items.Add(new TabItem { Header = "EDL刷写", Content = new EdlPage(owner) });
-            Items.Add(new TabItem { Header = "欧加线刷", Content = new OplusFlashPage(owner) });
+            Children.Add(new TextBlock { Text = "刷机助手", FontSize = 16, FontWeight = FontWeight.SemiBold });
+            var host = BuildTabs(new (string, Func<Control>)[]
+            {
+                ("基本刷入", () => new FlashPage(owner)),
+                ("可视刷写", () => new GptPage(owner)),
+                ("EDL刷写", () => new EdlPage(owner)),
+                ("欧加线刷", () => new OplusFlashPage(owner)),
+                ("降级助手", () => new DowngradePage(owner)),
+                ("刷机资源", () => new ResourcePage(owner)),
+            });
+            Children.Add(host);
         }
     }
 
-    // ───────────────────────── ROM助手（Super工具/Payload/ROM专区 tab）─────────────────────────
-    private sealed class RomAssistantPage : TabControl
+    private sealed class RomAssistantPage : StackPanel
     {
         public RomAssistantPage(MainWindow owner)
         {
-            Items.Add(new TabItem { Header = "Super工具", Content = new SuperToolsPage(owner) });
-            Items.Add(new TabItem { Header = "Payload", Content = new PayloadPage(owner) });
-            Items.Add(new TabItem { Header = "ROM专区", Content = new RomPage(owner) });
+            Children.Add(new TextBlock { Text = "ROM助手", FontSize = 16, FontWeight = FontWeight.SemiBold });
+            var host = BuildTabs(new (string, Func<Control>)[]
+            {
+                ("Super工具", () => new SuperToolsPage(owner)),
+                ("Payload", () => new PayloadPage(owner)),
+                ("ROM专区", () => new RomPage(owner)),
+                ("脱机修补", () => new AvbPage(owner)),
+            });
+            Children.Add(host);
         }
     }
 
-    // ───────────────────────── 模块应用（模块专区/应用管理 tab）─────────────────────────
-    private sealed class ModuleAppPage : TabControl
+    private sealed class ModuleAppPage : StackPanel
     {
         public ModuleAppPage(MainWindow owner)
         {
-            Items.Add(new TabItem { Header = "模块专区", Content = new ModulePage(owner) });
-            Items.Add(new TabItem { Header = "应用管理", Content = new AppMgmtPage(owner) });
+            Children.Add(new TextBlock { Text = "模块应用", FontSize = 16, FontWeight = FontWeight.SemiBold });
+            var host = BuildTabs(new (string, Func<Control>)[]
+            {
+                ("模块专区", () => new ModulePage(owner)),
+                ("应用管理", () => new AppMgmtPage(owner)),
+            });
+            Children.Add(host);
         }
     }
 
+    private static Control BuildTabs((string Header, Func<Control> ContentFactory)[] tabs)
+    {
+        var tabBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(0,4,0,4) };
+        var tabScroll = new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = tabBar };
+        var contentHost = new ContentControl { MinHeight = 480 };
+        for (var i = 0; i < tabs.Length; i++)
+        {
+            var idx = i;
+            var btn = new Button { Content = tabs[i].Header, Margin = new Thickness(2,0,2,0) };
+            btn.Click += (_, _) =>
+            {
+                contentHost.Content = tabs[idx].ContentFactory();
+                // 高亮当前 tab
+                foreach (var c in tabBar.Children)
+                    if (c is Button b) b.Background = null;
+                btn.Background = new SolidColorBrush(Color.FromRgb(60, 90, 70));
+            };
+            tabBar.Children.Add(btn);
+            if (i == 0) { contentHost.Content = tabs[i].ContentFactory(); btn.Background = new SolidColorBrush(Color.FromRgb(60, 90, 70)); }
+        }
+        var wrap = new StackPanel { Spacing = 0 };
+        wrap.Children.Add(tabScroll);
+        wrap.Children.Add(contentHost);
+        return wrap;
+    }
     private sealed class FlashPage : StackPanel
     {
         public FlashPage(MainWindow owner)

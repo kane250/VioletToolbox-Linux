@@ -965,32 +965,43 @@ public class TabContainerTests
     }
 
     [Fact]
-    public void FlashAssistant_Has_Four_Tabs()
+    public void FlashAssistant_Has_Six_Tabs()
     {
         var c = Src();
-        Assert.Contains("class FlashAssistantPage : TabControl", c);
-        Assert.Contains("Header = \"基本刷入\"", c);
-        Assert.Contains("Header = \"可视刷写\"", c);
-        Assert.Contains("Header = \"EDL刷写\"", c);
-        Assert.Contains("Header = \"欧加线刷\"", c);
+        Assert.Contains("class FlashAssistantPage : StackPanel", c);
+        Assert.Contains("\"基本刷入\", () => new FlashPage", c);
+        Assert.Contains("\"可视刷写\", () => new GptPage", c);
+        Assert.Contains("\"EDL刷写\", () => new EdlPage", c);
+        Assert.Contains("\"欧加线刷\", () => new OplusFlashPage", c);
+        Assert.Contains("\"降级助手\", () => new DowngradePage", c);
+        Assert.Contains("\"刷机资源\", () => new ResourcePage", c);
     }
 
     [Fact]
-    public void RomAssistant_Has_Three_Tabs()
+    public void RomAssistant_Has_Four_Tabs()
     {
         var c = Src();
-        Assert.Contains("class RomAssistantPage : TabControl", c);
-        Assert.Contains("Header = \"Super工具\"", c);
-        Assert.Contains("Header = \"Payload\"", c);
-        Assert.Contains("Header = \"ROM专区\"", c);
+        Assert.Contains("class RomAssistantPage : StackPanel", c);
+        Assert.Contains("\"Super工具\", () => new SuperToolsPage", c);
+        Assert.Contains("\"Payload\", () => new PayloadPage", c);
+        Assert.Contains("\"ROM专区\", () => new RomPage", c);
+        Assert.Contains("\"脱机修补\", () => new AvbPage", c);
     }
 
     [Fact]
     public void ModuleApp_Has_Two_Tabs()
     {
         var c = Src();
-        Assert.Contains("class ModuleAppPage : TabControl", c);
-        Assert.Contains("Header = \"模块专区\"", c);
-        Assert.Contains("Header = \"应用管理\"", c);
+        Assert.Contains("class ModuleAppPage : StackPanel", c);
+        Assert.Contains("\"模块专区\", () => new ModulePage", c);
+        Assert.Contains("\"应用管理\", () => new AppMgmtPage", c);
+    }
+
+    [Fact]
+    public void Pages_Seven_Not_Ten()
+    {
+        var c = Src();
+        Assert.Contains("\"模块应用\", \"文件管理\", \"断点续传\"", c);
+        Assert.DoesNotContain("\"降级助手\", \"文件管理\"", c); // 降级助手已并入刷机助手
     }
 }
