@@ -1226,3 +1226,32 @@ public class NavigateGuardTests
         Assert.Contains("finally { _navigating = false; }", c); // 导航结束设 false
     }
 }
+
+/// <summary>
+/// v3.7.2 回归：帮助信息页版本号 + 文件管理布局修复。
+/// </summary>
+public class VersionAndLayoutTests
+{
+    private static string Src() => System.IO.File.ReadAllText(SourcePathHelper.GetSourcePath()!);
+
+    [Fact]
+    public void HelpInfo_Shows_Version()
+    {
+        var c = Src();
+        Assert.Contains("v3.7.1", c); // 帮助信息页版本号
+    }
+
+    [Fact]
+    public void FileManager_Title_Shows_Version()
+    {
+        var c = Src();
+        Assert.Contains("文件管理（双栏：本地 ‖ Android）  v3.7.1", c); // 文件管理页标题含版本号
+    }
+
+    [Fact]
+    public void QuickDir_Uses_ScrollViewer()
+    {
+        var c = Src();
+        Assert.Contains("HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto", c); // 快速目录横向滚动
+    }
+}

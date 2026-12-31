@@ -173,7 +173,7 @@ public partial class MainWindow : Window
                 {
                     TextWrapping = TextWrapping.Wrap,
                     FontSize = 13,
-                    Text = "使用帮助：\n• 手机连接：插入手机开启 USB 调试，自动检测设备信息与 adb/fastboot 状态；\n• 关于：本工具箱为原项目 Smart-Paocai/VioletToolBox（WPF/.NET8 Windows）的 Linux 跨平台移植——核心逻辑层完整迁移，UI 用 Avalonia 重写，全面采用 Linux 原生工具（avbtool/payload-dumper-go/edl/scrcpy/aria2）。\n• 刷机助手：基本刷入（flash/erase/解锁回锁/FRP/槽位）、可视刷写（分区表）、EDL刷写（9008）、欧加线刷（全量解包+售后散包+批量刷写）、降级助手、刷机资源（工具下载）；\n• ROM助手：Super工具（OFP解包/Super合并/super.img/OCDT分析/Super修复）、Payload 解包、ROM专区（官方目录 API 级联下载）、脱机修补（AVB 签名）；\n• 模块应用：模块专区（Root 模块批量安装）、应用管理（冻结/解冻/提取APK/卸载）；\n• 文件管理：目录浏览 + 单文件推送/拉取 + 批量装 APK + 整目录备份；\n• 投屏/远控：uhid 鼠标控制（左键=触摸、拖动=滑动、右键=返回、中键=Home），按 Alt 释放鼠标；\n• 断点续传：aria2c 16 线程下载。\n\n提示：操作日志记录在「日志」tab；设备断开时相关功能不可用，请检查 USB 连接与 USB 调试授权。",
+                    Text = "紫罗兰工具箱 Linux v3.7.1\n\n使用帮助：\n• 手机连接：插入手机开启 USB 调试，自动检测设备信息与 adb/fastboot 状态；\n• 关于：本工具箱为原项目 Smart-Paocai/VioletToolBox（WPF/.NET8 Windows）的 Linux 跨平台移植——核心逻辑层完整迁移，UI 用 Avalonia 重写，全面采用 Linux 原生工具（avbtool/payload-dumper-go/edl/scrcpy/aria2）。\n• 刷机助手：基本刷入（flash/erase/解锁回锁/FRP/槽位）、可视刷写（分区表）、EDL刷写（9008）、欧加线刷（全量解包+售后散包+批量刷写）、降级助手、刷机资源（工具下载）；\n• ROM助手：Super工具（OFP解包/Super合并/super.img/OCDT分析/Super修复）、Payload 解包、ROM专区（官方目录 API 级联下载）、脱机修补（AVB 签名）；\n• 模块应用：模块专区（Root 模块批量安装）、应用管理（冻结/解冻/提取APK/卸载）；\n• 文件管理：目录浏览 + 单文件推送/拉取 + 批量装 APK + 整目录备份；\n• 投屏/远控：uhid 鼠标控制（左键=触摸、拖动=滑动、右键=返回、中键=Home），按 Alt 释放鼠标；\n• 断点续传：aria2c 16 线程下载。\n\n提示：操作日志记录在「日志」tab；设备断开时相关功能不可用，请检查 USB 连接与 USB 调试授权。",
                 }),
                 ("日志", () => { MainWindow.LogTarget = _logBox; return _logBox; }),
             });
@@ -1568,8 +1568,7 @@ public partial class MainWindow : Window
             _local = new FsPanel(owner, true, "本地", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
             _android = new FsPanel(owner, false, "Android", "/sdcard");
             RowDefinitions = new RowDefinitions("Auto,*");
-            Children.Add(new TextBlock { Text = "文件管理（双栏：本地 ‖ Android）", FontSize = 16, FontWeight = FontWeight.SemiBold });
-            Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Hint: 左栏本地 / 右栏 Android；操作栏上传/下载/删除/重命名/新建；Android 侧快速目录。删除需二次确认。", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#888888")) });
+            Children.Add(new TextBlock { Text = "文件管理（双栏：本地 ‖ Android）  v3.7.1", FontSize = 16, FontWeight = FontWeight.SemiBold });
 
             var ops = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             var upload = new Button { Content = "→右栏（推送）" };
@@ -1644,6 +1643,7 @@ public partial class MainWindow : Window
             ops.Children.Add(mk);
             Grid.SetRow(ops, 0); // 操作栏在 Auto 行
             Children.Add(ops);
+            Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Hint: 左栏本地 / 右栏 Android；操作栏 →右栏(推送) / ←左栏(拉取) / 删除 / 重命名 / 新建目录；Android 侧快速目录。删除需二次确认。", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#888888")) });
             // 双栏：操作栏行0(Auto)，双栏行1(*)有界 → 各栏 ScrollViewer 可滚动
             var leftScroll = new ScrollViewer { Content = _local };
             var rightScroll = new ScrollViewer { Content = _android };
@@ -1704,13 +1704,13 @@ public partial class MainWindow : Window
 
             if (!isLocal)
             {
-                var quick = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+                var quick = new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 } };
                 foreach (var q in new[] { "/sdcard", "/sdcard/DCIM", "/sdcard/Download", "/sdcard/Documents", "/sdcard/Pictures", "/sdcard/Movies", "/sdcard/Music" })
                 {
                     var b = new Button { Content = q, Margin = new Thickness(0,0,4,0) };
                     var p = q;
                     b.Click += (_, _) => Navigate(p);
-                    quick.Children.Add(b);
+                    ((StackPanel)quick.Content!).Children.Add(b);
                 }
                 Children.Add(new TextBlock { Text = "快速目录:" });
                 Children.Add(quick);
