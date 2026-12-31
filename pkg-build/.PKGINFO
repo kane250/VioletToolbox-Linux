@@ -1,5 +1,5 @@
 pkgname = violettoolbox-linux
-pkgver = 3.8.0-1
+pkgver = 3.8.1-1
 pkgdesc = 紫罗兰工具箱 Linux 移植版 - Android 搞机工具箱 (Avalonia + Linux 原生工具)
 url = https://github.com/kane250/VioletToolbox-Linux
 builddate = 20261231
