@@ -215,3 +215,10 @@
 - **根因**：FuncDataTemplate lambda `d.StartsWith("[D] ")` 在 d=null 时抛 NullReferenceException——滚动时 ItemsSource 重设，模板构建收到 null 数据
 - **修复**：ItemTemplate lambda 加 null 检查（`d ?? ""` + `d != null && d.StartsWith`）
 - **验证**：ydotool 滚轮模拟 30 次滚动，进程存活、stderr 空
+
+## v3.7.5（2026-12-31）
+
+### 版本号统一
+- 帮助信息页：v3.7.1 → v3.7.4
+- 文件管理标题：v3.7.1 → v3.7.4
+- 窗口标题：加 v3.7.4

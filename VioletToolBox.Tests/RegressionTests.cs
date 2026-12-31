@@ -1238,14 +1238,14 @@ public class VersionAndLayoutTests
     public void HelpInfo_Shows_Version()
     {
         var c = Src();
-        Assert.Contains("v3.7.1", c); // 帮助信息页版本号
+        Assert.Contains("v3.7.4", c); // 帮助信息页版本号
     }
 
     [Fact]
     public void FileManager_Title_Shows_Version()
     {
         var c = Src();
-        Assert.Contains("文件管理（双栏：本地 ‖ Android）  v3.7.1", c); // 文件管理页标题含版本号
+        Assert.Contains("文件管理（双栏：本地 ‖ Android）  v3.7.4", c); // 文件管理页标题含版本号
     }
 
     [Fact]
