@@ -210,3 +210,8 @@
 - 4行布局：标题(含v3.7.1) / 操作栏 / 提示文字 / 双栏——各独立行不遮挡
 - 快速目录改 WrapPanel 自动换行（不截断）
 - 版本号：帮助信息页 + 文件管理标题
+
+### v3.7.4 修复（滚动闪退根治）
+- **根因**：FuncDataTemplate lambda `d.StartsWith("[D] ")` 在 d=null 时抛 NullReferenceException——滚动时 ItemsSource 重设，模板构建收到 null 数据
+- **修复**：ItemTemplate lambda 加 null 检查（`d ?? ""` + `d != null && d.StartsWith`）
+- **验证**：ydotool 滚轮模拟 30 次滚动，进程存活、stderr 空

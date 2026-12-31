@@ -1722,9 +1722,9 @@ public partial class MainWindow : Window
             // 目录用强调色，文件用默认色
             _entries.ItemTemplate = new FuncDataTemplate<string>((d, _) => new TextBlock
             {
-                Text = d,
+                Text = d ?? "",
                 FontSize = 12,
-                Foreground = d.StartsWith("[D] ") ? new SolidColorBrush(Color.FromRgb(100, 160, 255)) : new SolidColorBrush(Color.FromRgb(220, 220, 220)),
+                Foreground = d != null && d.StartsWith("[D] ") ? new SolidColorBrush(Color.FromRgb(100, 160, 255)) : new SolidColorBrush(Color.FromRgb(220, 220, 220)),
             });
             // 合并：设置选中路径 + 单击目录即进入（_navigating 守卫防递归闪退）
             _entries.SelectionChanged += (_, _) =>
