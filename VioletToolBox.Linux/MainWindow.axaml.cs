@@ -1679,6 +1679,7 @@ public partial class MainWindow : Window
         private readonly ListBox _entries = new() { MinHeight = 160 };
         private string _current;
         private string _selected = "";
+        private bool _navigating; // 导航守卫：防 SelectionChanged→Navigate→ItemsSource重设→SelectionChanged 递归
 
         public string Current => _current;
         public string SelectedFullPath => _selected;
@@ -1723,14 +1724,14 @@ public partial class MainWindow : Window
                 FontSize = 12,
                 Foreground = d.StartsWith("[D] ") ? new SolidColorBrush(Color.FromRgb(100, 160, 255)) : new SolidColorBrush(Color.FromRgb(220, 220, 220)),
             });
-            // 合并：设置选中路径 + 单击目录即进入（移除双击事件防滚动闪退）
+            // 合并：设置选中路径 + 单击目录即进入（_navigating 守卫防递归闪退）
             _entries.SelectionChanged += (_, _) =>
             {
+                if (_navigating) return; // 导航中忽略（防 ItemsSource 重设触发递归）
                 if (_entries.SelectedItem is string s)
                 {
                     var t = s.Trim();
                     _selected = _current.EndsWith("/") ? _current + t : _current + "/" + t;
-                    // 单击目录即进入（ItemsSource 重设时 SelectedItem=null 不触发）
                     if (s.StartsWith("[D] "))
                         Navigate(_current.EndsWith("/") ? _current + s.Substring(4) : _current + "/" + s.Substring(4));
                 }
@@ -1765,6 +1766,8 @@ public partial class MainWindow : Window
         private async void Navigate(string dir)
         {
             if (string.IsNullOrWhiteSpace(dir)) return;
+            if (_navigating) return; // 重入守卫
+            _navigating = true;
             try
             {
             if (_isLocal)
@@ -1803,6 +1806,7 @@ public partial class MainWindow : Window
             }
             }
             catch (Exception ex) { _owner.Log($"导航异常: {ex.Message}"); }
+            finally { _navigating = false; }
         }
     }
 

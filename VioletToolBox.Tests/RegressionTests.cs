@@ -1202,3 +1202,27 @@ public class GlobalExceptionTests
         Assert.Contains("TaskScheduler.UnobservedTaskException", src);
     }
 }
+
+/// <summary>
+/// v3.7.1 回归：导航守卫防递归闪退 + 文字叠加修复。
+/// </summary>
+public class NavigateGuardTests
+{
+    private static string Src() => System.IO.File.ReadAllText(SourcePathHelper.GetSourcePath()!);
+
+    [Fact]
+    public void FsPanel_Has_Navigating_Guard()
+    {
+        var c = Src();
+        Assert.Contains("_navigating", c); // 导航守卫字段
+        Assert.Contains("if (_navigating) return", c); // 重入守卫
+    }
+
+    [Fact]
+    public void Navigate_Sets_Guard_True_False()
+    {
+        var c = Src();
+        Assert.Contains("_navigating = true", c); // 导航开始设 true
+        Assert.Contains("finally { _navigating = false; }", c); // 导航结束设 false
+    }
+}
