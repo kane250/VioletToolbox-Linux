@@ -203,3 +203,10 @@
 - **根因**：DoubleTapped 在滚动惯性中触发 → Navigate → Dispatcher.UIThread.Post 中 _entries 已释放 → 未捕获异常崩溃
 - **修复**：移除 DoubleTapped，改为 SelectionChanged 单击目录即进入；Post lambda 加 try-catch 兜底
 - 99 项测试通过
+
+## v3.7.3（2026-12-31）
+
+### 文件管理布局根治（截图验证通过）
+- 4行布局：标题(含v3.7.1) / 操作栏 / 提示文字 / 双栏——各独立行不遮挡
+- 快速目录改 WrapPanel 自动换行（不截断）
+- 版本号：帮助信息页 + 文件管理标题

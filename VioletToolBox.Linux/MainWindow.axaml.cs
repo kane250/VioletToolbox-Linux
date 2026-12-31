@@ -1567,7 +1567,7 @@ public partial class MainWindow : Window
             _owner = owner;
             _local = new FsPanel(owner, true, "本地", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
             _android = new FsPanel(owner, false, "Android", "/sdcard");
-            RowDefinitions = new RowDefinitions("Auto,*");
+            RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*");
             Children.Add(new TextBlock { Text = "文件管理（双栏：本地 ‖ Android）  v3.7.1", FontSize = 16, FontWeight = FontWeight.SemiBold });
 
             var ops = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
@@ -1641,9 +1641,11 @@ public partial class MainWindow : Window
                 _ = _android.Refresh();
             };
             ops.Children.Add(mk);
-            Grid.SetRow(ops, 0); // 操作栏在 Auto 行
+            Grid.SetRow(ops, 1); // 操作栏在第二 Auto 行（标题下方独立行）
             Children.Add(ops);
-            Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Hint: 左栏本地 / 右栏 Android；操作栏 →右栏(推送) / ←左栏(拉取) / 删除 / 重命名 / 新建目录；Android 侧快速目录。删除需二次确认。", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#888888")) });
+            var hint = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Hint: 左栏本地 / 右栏 Android；操作栏 →右栏(推送) / ←左栏(拉取) / 删除 / 重命名 / 新建目录；Android 侧快速目录。删除需二次确认。", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#888888")) };
+            Grid.SetRow(hint, 2); // 提示文字在第三行（操作栏下方独立行）
+            Children.Add(hint);
             // 双栏：操作栏行0(Auto)，双栏行1(*)有界 → 各栏 ScrollViewer 可滚动
             var leftScroll = new ScrollViewer { Content = _local };
             var rightScroll = new ScrollViewer { Content = _android };
@@ -1651,7 +1653,7 @@ public partial class MainWindow : Window
             dual.Children.Add(leftScroll); Grid.SetColumn(leftScroll, 0);
             dual.Children.Add(new Border { Background = new SolidColorBrush(Color.FromRgb(80, 80, 80)) }); Grid.SetColumn(dual.Children[dual.Children.Count-1], 1);
             dual.Children.Add(rightScroll); Grid.SetColumn(rightScroll, 2);
-            Grid.SetRow(dual, 1); // 双栏在 * 行（有界高度）
+            Grid.SetRow(dual, 3); // 双栏在 * 行（有界高度）
             Children.Add(dual);
         }
     }
@@ -1704,13 +1706,13 @@ public partial class MainWindow : Window
 
             if (!isLocal)
             {
-                var quick = new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 } };
+                var quick = new WrapPanel();
                 foreach (var q in new[] { "/sdcard", "/sdcard/DCIM", "/sdcard/Download", "/sdcard/Documents", "/sdcard/Pictures", "/sdcard/Movies", "/sdcard/Music" })
                 {
                     var b = new Button { Content = q, Margin = new Thickness(0,0,4,0) };
                     var p = q;
                     b.Click += (_, _) => Navigate(p);
-                    ((StackPanel)quick.Content!).Children.Add(b);
+                    quick.Children.Add(b);
                 }
                 Children.Add(new TextBlock { Text = "快速目录:" });
                 Children.Add(quick);

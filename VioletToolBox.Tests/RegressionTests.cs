@@ -1127,7 +1127,7 @@ public class DualScrollFixTests
     public void Dual_Grid_RowDefinitions_Bounded()
     {
         var c = Src();
-        Assert.Contains("RowDefinitions = new RowDefinitions(\"Auto,*\")", c); // 操作栏Auto+双栏*有界
+        Assert.Contains("RowDefinitions = new RowDefinitions(\"Auto,Auto,Auto,*\")", c); // 4行
     }
 
     [Fact]
@@ -1158,7 +1158,7 @@ public class ScrollLayoutTests
     public void Dual_Grid_RowDefs_Not_FixedHeight()
     {
         var c = Src();
-        Assert.Contains("RowDefinitions = new RowDefinitions(\"Auto,*\")", c); // 有界行
+        Assert.Contains("RowDefinitions = new RowDefinitions(\"Auto,Auto,Auto,*\")", c); // 4行有界
         Assert.DoesNotContain("Height = 420", c); // 固定高度已移除
     }
 
