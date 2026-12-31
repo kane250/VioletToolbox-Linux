@@ -2,16 +2,34 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="VioletToolBox.Linux.App"
              RequestedThemeVariant="Default">
-             <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
 
     <Application.Styles>
         <FluentTheme />
-        <Style Selector="Border.titlebar">
-            <Setter Property="Background" Value="#2b2b2b" />
-        </Style>
+        <!-- 统一强调色：橄榄绿 -->
         <Style Selector="ListBox.sidebar">
-            <Setter Property="Background" Value="#1f1f1f" />
-            <Setter Property="Foreground" Value="#ddd" />
+            <Setter Property="Background" Value="#1e1e2e" />
+            <Setter Property="Foreground" Value="#cdd6f4" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+        <Style Selector="ListBox.sidebar ListBoxItem">
+            <Setter Property="Padding" Value="16,12" />
+            <Setter Property="CornerRadius" Value="6,0,0,6" />
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ListBox.sidebar ListBoxItem:selected">
+            <Setter Property="Background" Value="#2a2a3c" />
+            <Setter Property="Foreground" Value="#a6e3a1" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="BorderThickness" Value="3,0,0,0" />
+            <Setter Property="BorderBrush" Value="#a6e3a1" />
+        </Style>
+        <Style Selector="Button">
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="12,6" />
+        </Style>
+        <Style Selector="TextBox">
+            <Setter Property="CornerRadius" Value="6" />
         </Style>
     </Application.Styles>
 </Application>

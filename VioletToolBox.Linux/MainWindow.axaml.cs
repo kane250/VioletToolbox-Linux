@@ -186,7 +186,7 @@ public partial class MainWindow : Window
         public HomePage(MainWindow owner)
         {
             Spacing = 8;
-            Children.Add(new TextBlock { Text = "手机连接", FontSize = 18, FontWeight = FontWeight.SemiBold });
+            Children.Add(new TextBlock { Text = "手机连接", FontSize = 16, FontWeight = FontWeight.SemiBold });
 
             // 自动检测 adb / fastboot（启动即检测，无需点击）
             var tools = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "正在检测 adb / fastboot ..." };
@@ -204,7 +204,7 @@ public partial class MainWindow : Window
             });
 
             // ── 设备连接（整合自原设备连接页）──
-            Children.Add(new TextBlock { Text = "已连接设备：", FontSize = 14, FontWeight = FontWeight.SemiBold });
+            Children.Add(new TextBlock { Text = "已连接设备：", FontSize = 13, FontWeight = FontWeight.SemiBold });
             var list = new ListBox();
             list.ItemTemplate = new FuncDataTemplate<string>((d, _) => new TextBlock { Text = d, FontFamily = new FontFamily("monospace") });
             Children.Add(list);
@@ -1692,7 +1692,7 @@ public partial class MainWindow : Window
             _isLocal = isLocal;
             _current = initial;
             Spacing = 4;
-            Children.Add(new TextBlock { Text = header, FontSize = 14, FontWeight = FontWeight.SemiBold });
+            Children.Add(new TextBlock { Text = header, FontSize = 13, FontWeight = FontWeight.SemiBold });
             var pathBox = new TextBox { Text = initial, MinWidth = 200 };
             Children.Add(pathBox);
             var navRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };

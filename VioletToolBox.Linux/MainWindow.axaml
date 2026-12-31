@@ -9,28 +9,25 @@
         MinWidth="860" MinHeight="560"
         WindowStartupLocation="CenterScreen">
 
-  <Grid RowDefinitions="Auto,*,Auto">
-
-    <!-- 顶部标题栏 -->
-    <Border Grid.Row="0" Height="44" Classes="titlebar">
-      <Grid ColumnDefinitions="Auto,*,Auto">
-        <TextBlock Grid.Column="0" Text="紫罗兰工具箱" VerticalAlignment="Center" Margin="14,0" FontSize="15" FontWeight="SemiBold"/>
-        <TextBlock Grid.Column="1" x:Name="StatusText" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,14,0" Text="就绪" Foreground="#888"/>
-      </Grid>
-    </Border>
+  <Grid RowDefinitions="*,Auto">
 
     <!-- 主体：侧栏 + 内容 -->
-    <Grid Grid.Row="1" ColumnDefinitions="180,*">
+    <Grid Grid.Row="0" ColumnDefinitions="200,*">
       <ListBox Grid.Column="0" x:Name="NavList" Classes="sidebar">
         <ListBox.ItemTemplate>
           <DataTemplate>
-            <TextBlock Text="{Binding}" Padding="14,10" FontSize="13"/>
+            <TextBlock Text="{Binding}" />
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
 
-      <Grid Grid.Column="1" x:Name="PageHost" Margin="16,12"/>
+      <Grid Grid.Column="1" x:Name="PageHost" Margin="20,16"/>
     </Grid>
+
+    <!-- 底部状态栏 -->
+    <Border Grid.Row="1" Height="28" Background="#181825" CornerRadius="8,8,0,0" Padding="16,0">
+      <TextBlock x:Name="StatusText" VerticalAlignment="Center" Text="就绪" Foreground="#6c7086" FontSize="12"/>
+    </Border>
 
   </Grid>
 </Window>
